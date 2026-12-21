@@ -8,7 +8,7 @@ from tkinter import filedialog, messagebox, ttk
 import trim_mkv as media
 from clip_export import Clip, Export, TRANSITIONS
 from clip_timeline import FrameLoader, Timeline
-from video_ui import BG, INK, MUTED, RED, TEAL, WHITE, button, field, font, label, middle, panel
+from video_ui import BG, INK, MUTED, RED, TEAL, WHITE, ClipSplit, button, field, font, label, middle, panel
 
 
 def stamp(ms):
@@ -101,29 +101,39 @@ class ClipEditor:
 
         self.line = Timeline(self.page, self)
         self.line.frame.pack(side="bottom", fill="x", padx=20, pady=(10, 12))
-        main = tk.Frame(self.page, bg=BG)
-        main.pack(fill="both", expand=True, padx=20)
-        main.columnconfigure(0, weight=6)
-        main.columnconfigure(1, weight=5, minsize=478)
-        main.rowconfigure(0, weight=1)
-        preview = panel(main)
-        preview.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
-        preview.grid_propagate(False)
+        self.split = ClipSplit(self.page)
+        self.split.pack(fill="both", expand=True, padx=20)
+        preview, side = self.split.left, self.split.right
         tools = tk.Frame(preview, bg=WHITE)
         tools.pack(fill="x", side="bottom", padx=10, pady=8)
+        steps = []
         for title, ms in [("−10s", -10000), ("−1s", -1000), ("+1s", 1000), ("+10s", 10000)]:
-            button(tools, title, lambda d=ms: self.seek(self.position+d), padx=8, pady=5).pack(
-                side="left", padx=(0, 4))
-        button(tools, "Go", self.go, padx=10, pady=5).pack(side="right", padx=(5, 0))
+            step = button(tools, title, lambda d=ms: self.seek(self.position+d), padx=8, pady=5)
+            step.pack(side="left", padx=(0, 4))
+            steps.append(step)
+        go = button(tools, "Go", self.go, padx=10, pady=5)
+        go.pack(side="right", padx=(5, 0))
         self.playhead = self.time_field(tools, self.cursor)
         self.playhead.pack(side="right")
         self.playhead.bind("<Return>", self.go)
+
+        compact_steps = False
+
+        def fit_transport(event):
+            nonlocal compact_steps
+            compact = event.width < 390
+            if compact == compact_steps:
+                return
+            compact_steps = compact
+            tools.pack_configure(padx=5 if compact else 10)
+            for step in steps:
+                step.configure(padx=2 if compact else 8)
+            go.configure(padx=3 if compact else 10)
+
+        preview.bind("<Configure>", fit_transport)
         self.screen = tk.Canvas(preview, bg=INK, highlightthickness=0, width=1, height=1)
         self.screen.pack(fill="both", expand=True)
         self.screen.bind("<Configure>", lambda e: self.request_image())
-        side = panel(main)
-        side.grid(row=0, column=1, sticky="nsew")
-        side.grid_propagate(False)
         side.columnconfigure(0, weight=1)
         side.rowconfigure(3, weight=1)
         self.heading = label(side, "Select a range", 16, INK, True)
@@ -132,21 +142,25 @@ class ClipEditor:
         self.escape.grid(row=0, column=0, sticky="e", padx=12)
         marks = tk.Frame(side, bg=WHITE)
         marks.grid(row=1, column=0, sticky="ew", padx=12)
+        fields = []
         for i, (name, value) in enumerate([("Set in", self.start), ("Set out", self.end)]):
-            button(marks, name, lambda v=value: self.mark(v), padx=8, pady=5).grid(row=0, column=i*2)
+            mark = button(marks, name, lambda v=value: self.mark(v), padx=8, pady=5)
+            mark.grid(row=0, column=i*2, sticky="ew")
             entry = self.time_field(marks, value)
             entry.grid(row=0, column=i*2+1, padx=(4, 7), sticky="ew")
             marks.columnconfigure(i*2+1, weight=1)
             entry.bind("<Return>", lambda e, v=value: self.go(e, v))
+            fields.append((mark, entry))
         self.add_btn = button(marks, "Add clip", self.add, "teal", 10, 5)
         self.add_btn.grid(row=0, column=4)
-        self.tip = label(side, "", 13, MUTED)
+        self.tip = label(side, "", 13, MUTED, justify="left")
         self.tip.grid(row=2, column=0, sticky="ew", padx=12, pady=6)
 
         box = tk.Frame(side, bg=WHITE)
         box.grid(row=3, column=0, sticky="nsew", padx=12)
         columns = ("#", "In", "Out", "Length")
         self.view = ttk.Treeview(box, show="headings", columns=columns, selectmode="browse", height=3)
+        ttk.Style(side).configure("CompactClips.Treeview", font=font(12))
         for n, col in enumerate(columns):
             self.view.heading(col, text=col)
             self.view.column(col, width=39 if not n else 111, minwidth=30, anchor="center", stretch=bool(n))
@@ -169,6 +183,30 @@ class ClipEditor:
             self.actions.append(control)
         self.count = label(row, "", 13, MUTED, True)
         self.count.pack(side="right")
+
+        clip_layout = (False, False)
+
+        def fit_clips(event):
+            nonlocal clip_layout
+            self.tip.configure(wraplength=max(290, event.width - 26))
+            stacked, compact = event.width < 476, event.width < 380
+            if clip_layout == (stacked, compact):
+                return
+            clip_layout = (stacked, compact)
+            # Keep both timestamps readable even at one third of the smallest window.
+            for i, (mark, entry) in enumerate(fields):
+                row, col = (i, 0) if stacked else (0, i*2)
+                gap = (4 if row else 0, 0)
+                mark.grid_configure(row=row, column=col, pady=gap)
+                entry.grid_configure(row=row, column=col+1, pady=gap)
+            marks.columnconfigure(3, weight=0 if stacked else 1)
+            self.add_btn.grid_configure(column=2 if stacked else 4, rowspan=2 if stacked else 1)
+            for control in self.actions:
+                control.configure(padx=3 if compact else 10)
+            self.view.configure(style="CompactClips.Treeview" if compact else "Treeview")
+            self.view.column("#1", width=30 if compact else 39)
+
+        side.bind("<Configure>", fit_clips)
 
     def time_field(self, parent, variable):
         entry = field(parent, variable)
@@ -252,6 +290,7 @@ class ClipEditor:
             self.screen.create_text(w/2, h/2, text="Loading frame…", fill=WHITE, font=font(),
                                     tags="caption")
         else:
+            self.screen.coords("preview", w // 2, h // 2)
             self.screen.create_rectangle(8, h-30, 130, h-7, fill=INK, outline="", tags="caption")
             self.screen.create_text(69, h-19, text=stamp(self.position), fill=WHITE,
                                     font=("Consolas", -14), tags="caption")
@@ -262,7 +301,7 @@ class ClipEditor:
         c = self.screen
         c.delete("all")
         if image:
-            c.create_image(0, 0, image=image, anchor="nw")
+            c.create_image(c.winfo_width() // 2, c.winfo_height() // 2, image=image, tags="preview")
         else:
             c.create_text(c.winfo_width()/2, c.winfo_height()/2, text="Frame unavailable. Try an earlier time.",
                           fill=WHITE, font=font())

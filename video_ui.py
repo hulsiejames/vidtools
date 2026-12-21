@@ -35,14 +35,15 @@ def panel(parent, bg=WHITE, **kw):
     return tk.Frame(parent, bg=bg, highlightthickness=1, highlightbackground=LINE, **kw)
 
 
-class LibrarySplit(tk.Frame):
-    """Keep the chosen split through window resizes, even after hitting a minimum."""
-    GAP, MIN_LIST, MIN_EDITOR = 16, 548, 406
-    DEFAULT = .35
+class SplitView(tk.Frame):
+    """Resize two panels without losing the chosen proportion on window resize."""
+    GAP = 16
+    DEFAULT = .5
 
     def __init__(self, parent):
         super().__init__(parent, bg=BG)
         self.share = self.DEFAULT
+        self.offset = self.GAP // 2
         self.left, self.right = panel(self), panel(self)
         self.grip = tk.Canvas(self, bg=BG, highlightthickness=0, cursor="sb_h_double_arrow",
                               takefocus=True)
@@ -64,9 +65,15 @@ class LibrarySplit(tk.Frame):
         g.create_line(x, y-24, x, y+24, fill=TEAL if active else "#99adbf",
                       width=4, capstyle="round")
 
-    def arrange(self, event=None):
+    def arrange(self, event=None, *, requested=None):
         width = self.winfo_width() - self.GAP
-        right = max(self.MIN_EDITOR, min(round(width * self.share), width - self.MIN_LIST))
+        if width < 3:
+            return
+        minimum, maximum = self.limits(width)
+        target = round(width * self.share) if requested is None else requested
+        right = max(minimum, min(target, maximum))
+        if requested is not None:
+            self.share = right / width
         left = max(1, width - right)
         self.left.place(x=0, width=left, relheight=1)
         self.grip.place(x=left, width=self.GAP, relheight=1)
@@ -81,14 +88,29 @@ class LibrarySplit(tk.Frame):
         self.move(self.winfo_width() - self.GAP - left)
 
     def move(self, right):
-        width = self.winfo_width() - self.GAP
-        self.share = max(self.MIN_EDITOR, min(right, width - self.MIN_LIST)) / width
-        self.arrange()
+        self.arrange(requested=right)
+        return "break"  # Divider arrow keys must not also seek in the editor.
 
     def reset(self, event):
         self.offset = self.GAP // 2
         self.share = self.DEFAULT
         self.arrange()
+        return "break"
+
+
+class LibrarySplit(SplitView):
+    MIN_LIST, MIN_EDITOR = 548, 406
+    DEFAULT = .35
+
+    def limits(self, width):
+        return self.MIN_EDITOR, width - self.MIN_LIST
+
+
+class ClipSplit(SplitView):
+    def limits(self, width):
+        # Round the smaller pane up so neither pane can exceed two thirds.
+        third = (width + 2) // 3
+        return third, width - third
 
 
 def field(parent, variable, mono=False):

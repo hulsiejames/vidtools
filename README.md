@@ -14,6 +14,8 @@ The preview plays at 25 frames per second using the first video and audio tracks
 
 ## Clip editor
 
+Drag the divider to give the video or clip list up to two-thirds of the width. Double-click it to return to equal widths. With the divider focused, use Left and Right to resize or Home to reset. The timeline stays full width.
+
 1. Select one video and open **Clip editor**, or right-click its name and choose **Open in clip editor**.
 2. Drag across the filmstrip to mark a range. For long recordings, zoom with the wheel, pan with the scrollbar or enter a timestamp and click **Go**. You can also seek to two different places and use **Set in** and **Set out**.
 3. Click **Add clip**. Repeat for each section you want to keep. Double-click a row to edit it. Use **Up** and **Down** to change playback order.
