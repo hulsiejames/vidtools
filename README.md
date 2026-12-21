@@ -10,11 +10,13 @@ Open [Releases](https://github.com/hulsiejames/vidtools/releases) and download t
 
 On **Videos**, set the timeline or enter a timestamp, then click the picture, click **Play** or press **Space**. Pause the same way. **Keep until** follows the picture. Dragging the timeline or stepping through the video pauses playback. Choose **Add to queue** or **Update queue** to apply the displayed time. Playing a queued video leaves its saved cutoff alone.
 
-The preview plays at 25 frames per second using the first video and audio tracks. **Mute** affects the preview only. Use **Open in player** for full-rate playback or to choose a different audio track.
+Both tabs preview the first video and audio tracks at 25 frames per second. **Mute** carries across tabs and affects only the preview. Use **Open in player** for full-rate playback or to choose a different audio track.
 
 ## Clip editor
 
 Drag the divider to give the video or clip list up to two-thirds of the width. Double-click it to return to equal widths. With the divider focused, use Left and Right to resize or Home to reset. The timeline stays full width.
+
+Click the picture or press **Space** to play the source recording from the playhead. Press **I** and **O** as you watch to mark a range. Press **Space** again to pause, or click the filmstrip to pause and seek. Playback follows the source timeline through any marked ranges. Your clip order and the **Keep until** time on Videos stay unchanged.
 
 1. Select one video and open **Clip editor**, or right-click its name and choose **Open in clip editor**.
 2. Drag across the filmstrip to mark a range. For long recordings, zoom with the wheel, pan with the scrollbar or enter a timestamp and click **Go**. You can also seek to two different places and use **Set in** and **Set out**.

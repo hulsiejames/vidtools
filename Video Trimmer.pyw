@@ -15,7 +15,7 @@ sys.dont_write_bytecode = True
 import trim_mkv as media
 import video_files as files
 from video_jobs import FileProgress, Video, label_time, preview_frame, run_batch, scan
-from video_playback import Playback
+from video_preview import PlaybackView
 from clip_editor import ClipEditor
 from clip_export import Export, run_export
 from video_ui import (BG, WHITE, INK, MUTED, LINE, SOFT, TEAL, DARK, MINT, RED, PALE,
@@ -64,9 +64,9 @@ def table(parent, columns, multi=True):
     return view
 
 
-class App:
+class App(PlaybackView):
     def __init__(self, root):
-        self.root = root
+        super().__init__(root)
         root.title("Video Trimmer")
         icon_path = Path(__file__).with_suffix(".ico")
         if icon_path.is_file():
@@ -110,16 +110,14 @@ class App:
         self.pending_read = 0
         self.sequence = 0
         self.delay = None
-        self.player = self.play_tick = self.resize_tick = None
-        self.updating_time = self.muted = self.space_down = False
-        self.at_end = self.awaiting_frame = False
+        self.updating_time = False
         self.stop_scan, self.stop = threading.Event(), threading.Event()
         self.path = tk.StringVar()
         self.subdirs = tk.BooleanVar()
         self.cut = tk.StringVar(value="00:00:00")
         self.filter = tk.StringVar()
         self.layout()
-        self.editor = ClipEditor(self)
+        self.editor = ClipEditor(self, self.mute_state)
         self.cut.trace_add("write", self.seek)
         self.filter.trace_add("write", lambda *_: self.populate())
         self.selection()
@@ -243,17 +241,11 @@ class App:
         editor.pack(fill="both", expand=True, padx=18, pady=13)
         heading = tk.Frame(editor, bg=WHITE)
         heading.pack(fill="x", pady=(0, 7))
-        self.play_btn = button(heading, "▶  Play", self.toggle_play, "teal", 5, 2)
-        self.play_btn.configure(width=8)
-        self.play_btn.pack(side="right")
-        self.mute_btn = button(heading, "Mute", self.toggle_mute, padx=4, pady=2)
-        self.mute_btn.configure(width=7)
-        self.mute_btn.pack(side="right", padx=6)
+        self.playback_buttons(heading)
         self.chosen = label(heading, "Frame preview", 16, INK, True)
         self.chosen.pack(side="left", fill="x", expand=True)
         self.screen = tk.Canvas(editor, width=PW, height=PH, bg="#152237", highlightthickness=0)
         self.screen.pack(fill="x")
-        self.screen.bind("<Button-1>", self.toggle_play)
         tools = tk.Frame(editor, bg=WHITE)
         tools.pack(fill="x")
         self.timeline = tk.Canvas(tools, height=32, bg=WHITE, highlightthickness=0, cursor="hand2")
@@ -303,11 +295,7 @@ class App:
 
         editor.bind("<Configure>", fit_preview)
         self.screen.bind("<Configure>", self.resize_preview)
-        # Bind before Treeview handles Space. Leave Find and folder text input alone.
-        for widget in (self.view, self.timeline, self.screen, self.input, self.split.grip, self.play_btn):
-            widget.bind("<KeyPress-space>", self.play_key)
-            widget.bind("<KeyRelease-space>", self.release_space)
-            widget.bind("<FocusOut>", self.release_space, add="+")
+        self.bind_playback(self.timeline, self.tip, self.view, self.input, self.split.grip)
 
     def set_tab(self, active):
         for index, (tab, holder) in enumerate(self.tabs):
@@ -885,10 +873,7 @@ class App:
         self.remove_btn.config(state="normal" if any(i.cut for i in self.selected) and editable else "disabled")
         self.add_btn.config(text=("Update queue" if v and all(i.cut for i in self.selected) else
                                   f"Add {n} to queue" if n > 1 else "Add to queue"))
-        self.has_audio = bool(ready and any(kind == "audio" for kind, _ in v.tracks))
-        self.play_btn.config(state="normal" if ready else "disabled")
-        self.mute_btn.config(state="normal" if self.has_audio else "disabled")
-        self.screen.config(cursor="hand2" if ready else "")
+        self.enable_playback(v if ready else None)
         for widget in [self.add_btn, self.input, *self.steps]:
             widget.config(state="normal" if ready else "disabled")
         self.placeholder("Loading frame…" if v else "Select a recording to preview it")
@@ -905,9 +890,7 @@ class App:
         else:
             self.placeholder(self.placeholder_text)
         if self.player:
-            if self.resize_tick:
-                self.root.after_cancel(self.resize_tick)
-            self.resize_tick = self.root.after(180, self.resize_player)
+            self.resize_playback()
         elif self.current and self.current.tracks and self.editable():
             self.seek()
 
@@ -962,7 +945,7 @@ class App:
             return
         if trace:
             self.at_end = False
-        self.pause(describe=False)
+        self.pause(refresh=False)
         self.cancel_frame()
         self.draw_timeline()
         v = self.current
@@ -1014,38 +997,9 @@ class App:
         elif not v.duration:
             self.tip.config(text="Duration unavailable. Enter an elapsed time manually.")
 
-    def play_key(self, event):
-        if event.state & (0x04 | 0x20000):  # Preserve Ctrl+Space selection and Alt shortcuts.
-            return
-        if not self.space_down:
-            self.space_down = True
-            self.toggle_play(event)
-        return "break"
-
-    def release_space(self, event):
-        self.space_down = False
-
-    def toggle_mute(self):
-        self.muted = not self.muted
-        self.mute_btn.config(text="Unmute" if self.muted else "Mute")
-        if self.player:
-            self.player.muted = self.muted
-        self.timeline.focus_set()
-
-    def resize_player(self):
-        self.resize_tick = None
-        if self.player and self.player.size != self.preview_size():
-            self.pause()
-            self.toggle_play()
-
-    def toggle_play(self, event=None):
+    def start_playback(self):
         if (self.editor.video or self.closing or self.reviewing or not self.editable()
                 or not all(v.tracks for v in self.selected)):
-            return
-        if event is None or event.type == tk.EventType.ButtonPress:
-            self.timeline.focus_set()
-        if self.player:
-            self.pause()
             return
         v = self.current
         try:
@@ -1060,58 +1014,28 @@ class App:
             self.set_time(0)
             seconds = 0
         self.cancel_frame()
-        self.awaiting_frame = True
-        self.player = Playback(v.path, seconds, self.preview_size(), self.has_audio, self.muted)
-        self.play_btn.config(text="Ⅱ  Pause")
-        self.tip.config(fg=TEAL, text="Click the preview or press Space to pause at the time you want to keep.")
-        self.show_playback()
+        self.play_from(v.path, seconds)
 
-    def show_playback(self):
-        self.play_tick = None
-        player = self.player
-        if player.frames:
-            seconds, data = player.frames.pop()
-            if self.current.duration:
-                seconds = min(seconds, max(0, self.current.duration - .001))
-            # Reflect playback in the input without seeking again or editing a queued job.
-            self.updating_time = True
-            try:
-                self.cut.set(label_time(seconds))
-            finally:
-                self.updating_time = False
-            self.draw_timeline()
-            self.on_image(self.sequence, data)
-            self.awaiting_frame = False
-        if player.finished and not player.frames:
-            self.pause()
-            if player.failed:
-                self.tip.config(fg=RED, text="Cannot play from here. Try an earlier time or Open in player.")
-                self.check_missing(True)
-            else:
-                self.at_end = True
-                self.tip.config(fg=MUTED, text="End of video. Press Space to replay from the start.")
-            return
-        if player.audio_failed:
-            player.audio_failed = False
-            self.tip.config(fg=MUTED, text="Audio unavailable. Click the preview or press Space to pause.")
-        self.play_tick = self.root.after(12, self.show_playback)
+    def playback_frame(self, seconds, data):
+        if self.current.duration:
+            seconds = min(seconds, max(0, self.current.duration - .001))
+        # Reflect playback in the input without seeking again or editing a queued job.
+        self.updating_time = True
+        try:
+            self.cut.set(label_time(seconds))
+        finally:
+            self.updating_time = False
+        self.draw_timeline()
+        self.on_image(self.sequence, data)
 
-    def pause(self, *, describe=True):
-        if not self.player:
-            return
-        self.player.cancel()
-        self.player = None
-        for tick in (self.play_tick, self.resize_tick):
-            if tick:
-                self.root.after_cancel(tick)
-        self.play_tick = self.resize_tick = None
-        self.play_btn.config(text="▶  Play")
-        if describe:
-            if self.awaiting_frame or not self.image or self.preview_size() != (self.image.width(), self.image.height()):
-                # A quick pause can beat the first decoded frame or a pending resize.
-                self.seek()
-            else:
-                self.describe_cut(self.current, media.timestamp(self.cut.get(), allow_zero=True))
+    def playback_paused(self, stale):
+        if stale:
+            self.seek()
+        else:
+            self.describe_cut(self.current, media.timestamp(self.cut.get(), allow_zero=True))
+
+    def playback_failed(self):
+        self.check_missing(True)
 
     def frame_worker(self):
         while True:
@@ -1589,6 +1513,7 @@ class App:
         if self.closing or self.confirming:
             return
         self.pause()
+        self.editor.pause()
         if self.busy or self.waiting or self.editor.has_unsaved():
             self.confirming = True
             try:

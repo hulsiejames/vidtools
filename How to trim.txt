@@ -42,6 +42,12 @@ Drag the divider between the preview and the clip list to resize them.
 Either side can take up to two-thirds of the width. Double-click the divider
 to reset it to half and half. The timeline below stays full width.
 
+Press Space, click the video or use Play to watch from the current time.
+Pause the same way. Press I and O while watching to mark In and Out.
+Clicking the filmstrip or stepping with the arrow keys pauses playback.
+The preview follows the original recording, including gaps between clips.
+Mute carries over between tabs and has no effect on exported audio.
+
 1. Click anywhere on the filmstrip to seek. Drag across it in either
    direction to mark a range. Drag the green handles to fine-tune the ends.
    Alternatively, go to a time and press I for In, then O at the Out point.
