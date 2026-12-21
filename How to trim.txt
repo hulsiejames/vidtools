@@ -1,0 +1,110 @@
+Video Trimmer for Windows
+
+Double-click "Video Trimmer.pyw". Keep the Python files and the ffmpeg folder
+together if you move the tool.
+
+1. Click Choose folder, or paste a folder path and press Enter. Include
+   subfolders if needed. Click a column to sort or type a name in Find.
+2. Select a video. Drag the timeline to preview a still frame, or double-click
+   the recording to play it in your usual player. Close the player before
+   replacing a recording if it locks the file.
+3. Set Keep until to the elapsed time where the useful footage ends.
+   For example, 01:23:45 keeps the first 1 hour, 23 minutes and 45 seconds.
+   After clicking the timeline, use the left and right arrow keys for one-second
+   steps. You can also type an exact time, including milliseconds.
+4. Click Add to queue. Repeat for other recordings. To use the same time for
+   several videos, select them with Ctrl or Shift before setting the time.
+   To change a queued time, select the file, edit the time and click Update
+   queue. Unqueue takes a trim out of the queue and leaves the file alone.
+5. Click Review trims. Check the filenames and end times. The queue includes
+   videos hidden by your search. Hover over a long name to see the full path
+   relative to the folder.
+6. Save separate copies is the default. Check the end of the trimmed files in
+   your player before removing any originals. Copies use additional disk space.
+
+To free space immediately, choose Replace originals permanently in the review
+window and confirm. The tool checks the duration and tracks of each new file
+before replacing its original. There is no undo or Recycle Bin backup. Stop
+trims cancels unfinished work. Files already saved stay as they are.
+
+Working while a trim runs
+
+The green progress area shows the current file, time elapsed, percentage and
+estimated time remaining. The clock starts again for each recording. The last
+elapsed time is also shown when you select a completed row.
+
+While a recording is being trimmed, select another one to preview, organise
+or edit it. You can also change folders. Outstanding work stays in the list,
+including recordings from other folders. The current file is locked until
+its trim finishes.
+
+Click Add to queue, then Review trims to approve new work. Choose Queue copies
+or Queue replacements to put those cuts behind the ones already waiting.
+The tool runs one trim at a time, in the order approved. A cut marked To review
+will wait for your approval. It never inherits an earlier replacement choice.
+
+Unqueue removes a pending cut. Updating a waiting cut sends it back for review.
+Clear queue removes pending trims and lets the active trim finish. Stop trims
+cancels the current trim and returns unfinished cuts to review.
+
+Right-click a filename for Windows Properties, Move to folder, New folder and
+move, or Delete to Recycle Bin. Each action applies to the clicked recording.
+Move to folder lists up to 19 visible subfolders of the folder you are browsing.
+Choose Browse other folders for another location. With no eligible subfolders
+or 20 or more, Move to folder opens the Windows folder picker directly.
+
+Move again to shows your last three distinct destinations, most recent first.
+Only successful moves count. The current location and unavailable folders are
+skipped. The app saves these paths locally between sessions in
+%LOCALAPPDATA%\Video Trimmer\recent-folders.json.
+
+Moving a waiting file keeps its cut time and uses its new location. Stop move
+is independent of Stop trims. Files removed outside the app disappear from the
+list automatically. Refresh to discover newly added files.
+
+Use finished recordings. The tool skips files that changed after the folder
+scan and refuses to overwrite an existing copy. Refresh to reload the list.
+The queue is kept in memory until you close the window.
+
+MKV, MP4, M4V, MOV and WebM keep their file format. Other listed formats use
+separate MKV copies when their tracks are compatible. If any queued file says
+Copy only, save that group as copies or queue those files separately.
+The preview is a still frame near the cut. The final end time can vary by a
+few frames because the video and audio are copied without re-encoding. Both
+modes need room for the kept footage. Space figures are estimates.
+
+
+Single-file MKV launcher
+
+Drag one MKV onto "Trim MKV.cmd", or double-click the launcher and enter the
+file path. Enter the elapsed time where you want the recording to end.
+For example, 01:23:45 keeps the first 1 hour, 23 minutes and 45 seconds.
+Two numbers mean minutes and seconds, so 01:30 keeps 90 seconds.
+
+After the preview, press Enter to save a separate copy, type Q to cancel, or
+type REPLACE to permanently replace the original after the tool checks the
+new file. For a first trim, try a separate copy and play the end to check it.
+The original still takes up space until you remove it and empty the Recycle Bin.
+
+Both modes need space for the kept part. The preview estimates the size from
+the recording near the cut. The final size may differ. The tool copies the
+encoded video and audio without re-encoding, so the end can vary by a few frames.
+
+PowerShell examples
+
+Open PowerShell in the folder containing trim_mkv.py. Choose one command.
+
+  Preview estimated savings without writing a video
+  py .\trim_mkv.py "D:\Streams\show.mkv" 01:23:45 --dry-run
+
+  Create show.trimmed.mkv alongside the original
+  py .\trim_mkv.py "D:\Streams\show.mkv" 01:23:45
+
+  Save the kept part on another drive with enough space
+  py .\trim_mkv.py "D:\Streams\show.mkv" 01:23:45 -o "E:\show-short.mkv"
+
+  Permanently replace the original without a second prompt
+  py .\trim_mkv.py "D:\Streams\show.mkv" 01:23:45 --replace
+
+Keep the ffmpeg folder, the Python script and the launcher together if you
+move the tool. All processing runs locally.
