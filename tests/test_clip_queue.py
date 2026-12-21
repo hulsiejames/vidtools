@@ -15,7 +15,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from clip_export import TRANSITIONS
+from clip_export import Clip, Export, TRANSITIONS
+from export_history import ExportHistory
 import trim_mkv as media
 
 
@@ -129,9 +130,52 @@ class EditorQueueTests(unittest.TestCase):
                 self.assertTrue(ed.has_unsaved())
                 self.assertFalse(app.locked(b))
                 self.assertIn(dest, [v.path for v in app.videos])
+                saved, = ExportHistory().records()
+                self.assertEqual(saved["status"], "Exported")
+                self.assertEqual(saved["source"], str(b.path))
+                self.assertEqual(saved["transition"], TRANSITIONS[1])
+                self.assertEqual(saved["in_out"], [["00:00:02.000", "00:00:03.200"],
+                                                   ["00:00:00.000", "00:00:00.800"]])
+                dialog = app.show_export_log()
+                with patch.object(messagebox, "askyesno", return_value=False) as confirm:
+                    dialog.restore.invoke()
+                    confirm.assert_called_once()
+                self.assertEqual(len(ed.clips), 3)
+                dialog.destroy()
                 app.show_library()
                 select(a)
                 app.open_editor()
                 self.assertEqual(ed.clips, [])
+                plan = Export((Clip(77, 775), Clip(2101, 3204)), TRANSITIONS[2], folder / "failed.mp4")
+                run = media.run_copy
+
+                def fail_join(command, *args):
+                    if "concat" in command:
+                        raise RuntimeError("Non-monotonic DTS")
+                    run(command, *args)
+
+                with patch.object(media, "run_copy", fail_join), patch.object(messagebox, "showerror") as alert:
+                    app.queue_export(a, plan)
+                    wait(lambda: not app.busy)
+                    self.assertIn("Export log", alert.call_args.args[1])
+                self.assertFalse(plan.destination.exists())
+                app.show_library()
+                ed.projects.clear()
+                app.history = ExportHistory()
+                app.filter.set("no matching video")
+                dialog = app.show_export_log()
+                dialog.find.set("B.mkv")
+                self.assertEqual(dialog.selected()["status"], "Exported")
+                dialog.find.set("FAILED")
+                self.assertEqual(len(dialog.view.get_children()), 1)
+                details = dialog.detail.get("1.0", "end")
+                for value in ("A.mkv", "00:00:02.101", "Joining clips", "Non-monotonic DTS"):
+                    self.assertIn(value, details)
+                dialog.restore.invoke()
+                self.assertIs(ed.video, a)
+                self.assertEqual(tuple(ed.clips), plan.clips)
+                self.assertEqual(ed.position, 77)
+                self.assertEqual(ed.transition.get(), plan.transition)
+                self.assertFalse(app.busy or app.waiting or plan.destination.exists())
             finally:
                 gate.set()

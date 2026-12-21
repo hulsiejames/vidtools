@@ -74,6 +74,35 @@ class ClipTests(unittest.TestCase):
             ffmpeg("-i", path, "-map", "0", "-f", "null", "-")
         self.assertEqual(self.source.read_bytes(), original)
 
+    def test_fractional_cuts_keep_packet_times_in_order_across_joins(self):
+        # A padding frame used to cross the declared join by up to two frames.
+        cases = (("60", 1001, TRANSITIONS[1], []),
+                 ("60000/1001", 1235, TRANSITIONS[2], []),
+                 ("60", 1001, TRANSITIONS[0], ["-vf", "select='not(between(n,60,61))'"]))
+        for i, (rate, cut, transition, options) in enumerate(cases):
+            with self.subTest(rate=rate, transition=transition):
+                source = self.root / f"input{i}.mkv"
+                ffmpeg("-f", "lavfi", "-i", f"testsrc2=size=96x64:rate={rate}:d=4",
+                       "-f", "lavfi", "-i", "sine=d=4", "-c:a", "pcm_s16le", *options,
+                       "-fps_mode:v", "vfr", "-c:v", "libx264", "-g", "100", source)
+                video = Video(source, source.stat(), *media.inspect_video(source))
+                dest = self.root / f"joined{i}.mp4"
+                plan = Export((Clip(0, cut), Clip(1509, 2150), Clip(801, 1234)), transition, dest)
+                length, _, _ = render(video, plan, lambda _: None, self.stop)
+                self.assertAlmostEqual(length, plan.duration/1000, delta=.08)
+                for stream in ("V:0", "a:0"):
+                    packets = media.probe(dest, "-select_streams", stream, "-show_entries", "packet=dts_time")
+                    times = [float(p["dts_time"]) for p in packets["packets"]]
+                    self.assertGreater(len(times), 1)
+                    self.assertTrue(all(a < b for a, b in zip(times, times[1:])))
+                    if stream == "V:0":
+                        self.assertIn((cut + plan.gap)/1000, times)
+                        self.assertIn((cut + 641 + 2*plan.gap)/1000, times)
+                # Decode to the null sink on the original packet clock. Forcing a
+                # nominal frame rate here would round distinct VFR frames together.
+                ffmpeg("-i", dest, "-map", "0", "-fps_mode:v", "passthrough",
+                       "-enc_time_base:v", "demux", "-f", "null", "-")
+
     def test_no_sound_and_no_trailing_insert(self):
         silent = self.root / "silent.mp4"
         ffmpeg("-i", self.source, "-an", "-c:v", "copy", silent)

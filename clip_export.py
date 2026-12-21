@@ -70,10 +70,14 @@ def _segment(source, output, clip, gap, transition, with_audio):
         video.append(f"tpad=stop_mode=add:stop_duration={gap/1000}:color={color}")
         if static:
             video.append(f"noise=c0s=100:c0f=t+u:enable='gte(t,{seconds:.3f}-0.001)'")
+    # tpad starts at the decoded stream's end timestamp, which can be several
+    # frames past the cut. Keep each part in [0, length) on Matroska's ms clock.
+    # The encoder must use the same clock or it can round a frame back over the cut.
+    video.extend(["settb=1/1000", f"trim=end_pts={clip.length + gap}"])
     cmd = _command() + ["-ss", f"{clip.start/1000:.3f}", "-t", f"{seconds:.3f}", *media.input_options(source),
                         "-i", str(source), "-map", "0:V:0", "-map_metadata", "-1", "-map_chapters", "-1",
                         "-vf", ",".join(video), "-c:v", "libx264", "-crf", "18", "-preset", "veryfast",
-                        "-threads:v", "4", "-bf", "0", "-fps_mode", "vfr"]
+                        "-threads:v", "4", "-bf", "0", "-enc_time_base:v", "1:1000", "-fps_mode", "vfr"]
     if with_audio:
         # Keep separate audio tracks. Lossless intermediate audio avoids encoder
         # delay at each join. Pad missing samples and the transition with silence.
@@ -110,7 +114,10 @@ def render(video, plan, progress, stop):
             part = folder / f"part{i:05}.mkv"
             length = (clip.length + gap) / 1000
             command = _segment(video.path, part, clip, gap, plan.transition, audio_count)
-            media.run_copy(command, length, lambda f: progress(weight * (completed + f*length) / total), stop)
+            try:
+                media.run_copy(command, length, lambda f: progress(weight * (completed + f*length) / total), stop)
+            except RuntimeError as error:
+                raise RuntimeError(f"Encoding clip {i+1} of {len(plan.clips)} failed.\n{error}") from error
             check()
             actual, _, tracks = media.inspect_video(part)
             if abs(actual - length) > .25 or tracks[("audio", "pcm_s16le")] != audio_count:
@@ -126,7 +133,10 @@ def render(video, plan, progress, stop):
         command = _command() + ["-protocol_whitelist", "file", "-f", "concat", "-safe", "1", "-i", str(manifest),
                                 "-map", "0:V:0", "-map", "0:a?", "-c:v", "copy", "-c:a", "aac",
                                 "-b:a", "192k", "-movflags", "+faststart", str(partial)]
-        media.run_copy(command, total, lambda f: progress(weight + (1-weight)*f), stop)
+        try:
+            media.run_copy(command, total, lambda f: progress(weight + (1-weight)*f), stop)
+        except RuntimeError as error:
+            raise RuntimeError(f"Joining clips into MP4 failed.\n{error}") from error
         check()
         actual, _, tracks = media.inspect_video(partial)
         if (abs(actual - total) > .3 or tracks[("video", "h264")] != 1

@@ -16,8 +16,9 @@ import trim_mkv as media
 import video_files as files
 from video_jobs import FileProgress, Video, label_time, preview_frame, run_batch, scan
 from video_preview import PlaybackView
-from clip_editor import ClipEditor
+from clip_editor import ClipEditor, Project
 from clip_export import Export, run_export
+from export_history import ExportHistory, ExportLog, recover
 from video_ui import (BG, WHITE, INK, MUTED, LINE, SOFT, TEAL, DARK, MINT, RED, PALE,
                       LibrarySplit, button, field, font, label, middle, panel)
 
@@ -98,6 +99,8 @@ class App(PlaybackView):
         self.waiting = {}
         self.active = self.destination = None
         self.active_export = None
+        self.history = ExportHistory()
+        self.log_entry = None
         self.completed = self.failed = self.saved_bytes = 0
         self.closing = self.reviewing = self.confirming = False
         self.file_task = None
@@ -152,6 +155,7 @@ class App(PlaybackView):
             tab.pack(fill="both", expand=True)
             self.tabs.append((tab, holder))
         self.set_tab(0)
+        button(top, "Export log…", self.show_export_log, "navy", 13, 6).pack(side="left")
         self.space = label(top, "Keep the beginning of each recording", 14, "#bed0df")
         self.space.pack(side="right", padx=22)
 
@@ -318,7 +322,38 @@ class App(PlaybackView):
                                        and (self.export_for(v) or (not self.locked(v) and v not in self.waiting)))
         self.tabs[1][0].config(state="normal" if allow else "disabled")
 
-    def open_editor(self):
+    def show_export_log(self):
+        self.pause()
+        self.editor.pause()
+        return ExportLog(self)
+
+    def restore_export(self, entry, parent):
+        source = Path(entry["source"])
+        video = next((v for v in self.videos if v.path == source), None)
+        clips = recover(entry, video)
+        if self.closing or self.reviewing or self.locked(video) or video in self.waiting or video.cut:
+            raise ValueError("Finish or unqueue the current work on this recording first.")
+        current = self.editor.projects.get(media.fingerprint(video.before))
+        if current:
+            pending = current.start or current.end
+            if self.editor.video is video:
+                pending = self.editor.start.get() or self.editor.end.get()
+            changed = current.clips and (clips != current.clips or current.transition != entry["transition"])
+            if (pending or changed or current.editing is not None) and not messagebox.askyesno(
+                    "Replace current clips?", f"Replace your current selections for {video.path.name} "
+                    "with the logged clips? No video files will change.", default="no", parent=parent):
+                return False
+        self.show_library()
+        if self.filter.get():
+            self.filter.set("")
+        key = str(id(video))
+        self.view.selection_set(key)
+        self.view.see(key)
+        self.selection()
+        self.open_editor(restored=Project(clips=clips, transition=entry["transition"], position=clips[0].start))
+        return self.editor.video is video
+
+    def open_editor(self, *, restored=None):
         v = self.current
         if (self.editor.video or self.closing or self.reviewing or len(self.selected) != 1
                 or not v.tracks or not v.duration
@@ -334,6 +369,8 @@ class App(PlaybackView):
         self.pause()
         self.library.pack_forget()
         self.set_tab(1)
+        if restored is not None:
+            self.editor.projects[media.fingerprint(v.before)] = restored
         self.editor.open(v)
 
     @property
@@ -1349,6 +1386,7 @@ class App(PlaybackView):
         # cannot change this worker's timestamp, save mode or cancellation flag.
         if plan:
             self.editor.refresh()
+            self.log_entry = self.history.start(v, plan)
             background(run_export, snapshot(v), plan, self.stop, self.send)
         else:
             if self.editor.video is v:
@@ -1423,6 +1461,10 @@ class App(PlaybackView):
         else:
             v.status = "Stopped" if stopped else "Failed"
             v.detail = " ".join(error.split())
+        logged = self.history.finish(self.log_entry, v.status, error)
+        self.log_entry = None
+        if not logged:
+            v.detail += "  ·  Could not write the export log."
         self.update_row(v)
         project = self.editor.projects.get(media.fingerprint(v.before))
         if project is not None:
@@ -1438,7 +1480,9 @@ class App(PlaybackView):
         if not self.active:
             self.note.config(text=middle(v.detail, 75))
         if error and not stopped:
-            messagebox.showerror("Export failed", error, parent=self.root)
+            advice = ("Use Export log → Restore clips to reopen these selections." if logged else
+                      "Could not write the log. Keep this window open to retain your clips.")
+            messagebox.showerror("Export failed", f"{v.path.name}\n\n{error}\n\n{advice}", parent=self.root)
 
     def on_failed(self, job, message):
         v = self.active
@@ -1518,7 +1562,7 @@ class App(PlaybackView):
             self.confirming = True
             try:
                 running = self.busy or self.waiting
-                prompt = ("Stop remaining work and exit? Completed files will stay. Clip lists are kept only in this session."
+                prompt = ("Stop remaining work and exit? Completed files will stay. Edits that haven't started exporting will be lost."
                           if running else "Exit and discard unexported clip selections? Your video files will stay as they are.")
                 if not messagebox.askyesno("Stop and exit?" if running else "Discard clip selections?", prompt,
                         icon="warning", default="no", parent=self.root):

@@ -78,6 +78,20 @@ are omitted. Cuts follow the available frames. Allow room for temporary
 clips and the final MP4 on the output drive. Check your result before
 removing any originals. For a single end cut without re-encoding, use Videos.
 
+Recovering clip exports
+
+Open the original folder in Videos and click Export log on either tab.
+Search for the recording name or type Failed. Choose an attempt to see
+its file paths, In and Out times, transition and any error. Restore clips
+checks that the original is unchanged and reopens those selections in the
+editor. Review the list and use Export MP4 to save a new file.
+
+Each attempt is logged when encoding starts. Later edits, drafts and
+exports still waiting in the queue are held in memory only. The log
+contains local text including full paths. Check it before sharing.
+Windows stores it in %LOCALAPPDATA%\Video Trimmer\exports.log and
+keeps one previous log, exports.log.1, when it reaches 1 MiB.
+
 Working while a trim runs
 
 The green progress area shows the current file, time elapsed, percentage and

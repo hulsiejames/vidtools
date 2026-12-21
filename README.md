@@ -25,6 +25,12 @@ Click the picture or press **Space** to play the source recording from the playh
 
 The editor keeps clip lists in memory while you switch tabs and recordings. Exports share the background queue with quick trims. The editor re-encodes the first video stream as H.264 and each audio track as stereo AAC. It leaves out subtitles, attachments, additional video streams and chapters. Allow disk space for the intermediate clips and the finished MP4.
 
+### Recover a clip export
+
+Open the original folder in **Videos**, then click **Export log** on either tab. Search by filename or status, such as `Failed`. Pick an attempt to see its paths, clip times, transition and any error. **Restore clips** loads those selections into the editor after checking the original recording is unchanged. Review them and choose **Export MP4** to save a new file.
+
+Logging starts when a clip export begins. Drafts and jobs still waiting in the queue remain in memory. The log is local text with no video or audio. Windows stores it in `%LOCALAPPDATA%\Video Trimmer\exports.log` and keeps one previous log (`exports.log.1`) when the file reaches 1 MiB. These files contain full paths, so check them before sharing.
+
 ## First trim
 
 1. Choose a folder. Select **Include subfolders** to scan nested folders.
