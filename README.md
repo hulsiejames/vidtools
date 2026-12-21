@@ -2,15 +2,17 @@
 
 Keep the useful part of a recording and cut off everything after a timestamp. Browse a folder of finished recordings, play a section near each cutoff, and queue trims while another file is being saved. Quick trims use FFmpeg stream copy, preserving the encoded video and audio.
 
-## Playback preview
+## Windows download
+
+Open [Releases](https://github.com/hulsiejames/vidtools/releases) and download the **Windows x64 .exe** from Beta 2 or later for playback and clip editing. Run it directly. Python, Tk, FFmpeg and FFprobe are bundled. The executable is unsigned and unpacks its tools to a temporary folder when it starts. No installer or network connection is needed to trim files.
+
+## In-app playback
 
 On **Videos**, set the timeline or enter a timestamp, then click the picture, click **Play** or press **Space**. Pause the same way. **Keep until** follows the picture. Dragging the timeline or stepping through the video pauses playback. Choose **Add to queue** or **Update queue** to apply the displayed time. Playing a queued video leaves its saved cutoff alone.
 
-This branch previews the first video and audio tracks at 25 frames per second using the bundled FFmpeg tools and Windows audio. **Mute** affects the preview only. Use **Open in player** for full-rate playback or to choose a different audio track. The first public beta doesn't include in-app playback.
+The preview plays at 25 frames per second using the first video and audio tracks. **Mute** affects the preview only. Use **Open in player** for full-rate playback or to choose a different audio track.
 
-## Clip editor preview
-
-This branch adds the **Clip editor** tab. The first public beta contains the quick trimmer only. To try the editor from this branch, use the [source instructions](#run-from-source) or [build a Windows EXE](#test-and-build).
+## Clip editor
 
 1. Select one video and open **Clip editor**, or right-click its name and choose **Open in clip editor**.
 2. Drag across the filmstrip to mark a range. For long recordings, zoom with the wheel, pan with the scrollbar or enter a timestamp and click **Go**. You can also seek to two different places and use **Set in** and **Set out**.
@@ -18,10 +20,6 @@ This branch adds the **Clip editor** tab. The first public beta contains the qui
 4. Pick a direct cut, two seconds of black or two seconds of TV static between clips. Both inserts are silent. **Export MP4** saves a new file and leaves your source untouched.
 
 The editor keeps clip lists in memory while you switch tabs and recordings. Exports share the background queue with quick trims. The editor re-encodes the first video stream as H.264 and each audio track as stereo AAC. It leaves out subtitles, attachments, additional video streams and chapters. Allow disk space for the intermediate clips and the finished MP4.
-
-## Windows download
-
-Open [Releases](https://github.com/hulsiejames/vidtools/releases) and download the **Windows x64 .exe**. Run it directly. Python, Tk, FFmpeg and FFprobe are bundled. The executable is unsigned and unpacks its tools to a temporary folder when it starts. No installer or network connection is needed to trim files.
 
 ## First trim
 

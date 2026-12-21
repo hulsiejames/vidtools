@@ -1,7 +1,8 @@
 Video Trimmer for Windows
 
-Double-click "Video Trimmer.pyw". Keep the Python files and the ffmpeg folder
-together if you move the tool.
+Run the Windows executable from the release. If you are using the Python
+source, double-click "Video Trimmer.pyw" and keep the Python files together
+with the ffmpeg folder.
 
 1. Click Choose folder, or paste a folder path and press Enter. Include
    subfolders if needed. Click a column to sort or type a name in Find.
@@ -109,9 +110,10 @@ The queue is kept in memory until you close the window.
 MKV, MP4, M4V, MOV and WebM keep their file format. Other listed formats use
 separate MKV copies when their tracks are compatible. If any queued file says
 Copy only, save that group as copies or queue those files separately.
-The preview is a still frame near the cut. The final end time can vary by a
-few frames because the video and audio are copied without re-encoding. Both
-modes need room for the kept footage. Space figures are estimates.
+The preview plays at 25 frames per second with the first audio track.
+The final end time can vary by a few frames because quick trims copy the
+video and audio without re-encoding. Both modes need room for the kept
+footage. Space figures are estimates.
 
 
 Single-file MKV launcher
