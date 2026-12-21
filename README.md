@@ -28,6 +28,7 @@ Open [Releases](https://github.com/hulsiejames/vidtools/releases) and download t
 
 ## Working through a folder
 
+- Drag the divider between the file list and the preview on **Videos**. Double-click it to reset the split. With the divider focused, use the arrow keys to resize or Home to reset.
 - Sort or search the list. Use Ctrl or Shift to apply one cutoff to several videos.
 - Review more cuts while one trim is running. Approved jobs run one at a time with elapsed time, progress and an ETA for each file. The queue lasts until the window closes.
 - Right-click a recording to open it, see Windows properties, move it, create a folder or send it to the Recycle Bin. The menu offers up to 19 immediate subfolders and remembers the last three move destinations.

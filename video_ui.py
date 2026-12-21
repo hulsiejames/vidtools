@@ -35,6 +35,62 @@ def panel(parent, bg=WHITE, **kw):
     return tk.Frame(parent, bg=bg, highlightthickness=1, highlightbackground=LINE, **kw)
 
 
+class LibrarySplit(tk.Frame):
+    """Keep the chosen split through window resizes, even after hitting a minimum."""
+    GAP, MIN_LIST, MIN_EDITOR = 16, 548, 406
+    DEFAULT = .35
+
+    def __init__(self, parent):
+        super().__init__(parent, bg=BG)
+        self.share = self.DEFAULT
+        self.left, self.right = panel(self), panel(self)
+        self.grip = tk.Canvas(self, bg=BG, highlightthickness=0, cursor="sb_h_double_arrow",
+                              takefocus=True)
+        self.grip.bind("<Button-1>", self.press)
+        self.grip.bind("<B1-Motion>", self.drag)
+        self.grip.bind("<Double-1>", self.reset)
+        self.grip.bind("<Home>", self.reset)
+        self.grip.bind("<Left>", lambda e: self.move(self.right.winfo_width() + 24))
+        self.grip.bind("<Right>", lambda e: self.move(self.right.winfo_width() - 24))
+        for event in ("<Enter>", "<Leave>", "<FocusIn>", "<FocusOut>", "<Configure>"):
+            self.grip.bind(event, self.draw)
+        self.bind("<Configure>", self.arrange)
+
+    def draw(self, event):
+        g = self.grip
+        x, y = self.GAP // 2, g.winfo_height() // 2
+        active = g.focus_get() == g or event.type == tk.EventType.Enter
+        g.delete("all")
+        g.create_line(x, y-24, x, y+24, fill=TEAL if active else "#99adbf",
+                      width=4, capstyle="round")
+
+    def arrange(self, event=None):
+        width = self.winfo_width() - self.GAP
+        right = max(self.MIN_EDITOR, min(round(width * self.share), width - self.MIN_LIST))
+        left = max(1, width - right)
+        self.left.place(x=0, width=left, relheight=1)
+        self.grip.place(x=left, width=self.GAP, relheight=1)
+        self.right.place(x=left + self.GAP, width=right, relheight=1)
+
+    def press(self, event):
+        self.offset = event.x
+        self.grip.focus_set()
+
+    def drag(self, event):
+        left = event.x_root - self.winfo_rootx() - self.offset
+        self.move(self.winfo_width() - self.GAP - left)
+
+    def move(self, right):
+        width = self.winfo_width() - self.GAP
+        self.share = max(self.MIN_EDITOR, min(right, width - self.MIN_LIST)) / width
+        self.arrange()
+
+    def reset(self, event):
+        self.offset = self.GAP // 2
+        self.share = self.DEFAULT
+        self.arrange()
+
+
 def field(parent, variable, mono=False):
     return tk.Entry(parent, textvariable=variable, bg=WHITE, fg=INK, insertbackground=TEAL,
                     relief="flat", highlightbackground="#bccbd6", highlightcolor=TEAL,

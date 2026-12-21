@@ -18,7 +18,7 @@ from video_jobs import FileProgress, Video, label_time, preview_frame, run_batch
 from clip_editor import ClipEditor
 from clip_export import Export, run_export
 from video_ui import (BG, WHITE, INK, MUTED, LINE, SOFT, TEAL, DARK, MINT, RED, PALE,
-                      button, field, font, label, middle, panel)
+                      LibrarySplit, button, field, font, label, middle, panel)
 
 
 PW, PH = 368, 207
@@ -181,13 +181,9 @@ class App:
         self.note = label(text, "", 13, MUTED)
         self.note.pack(fill="x", pady=(3, 0))
 
-        body = tk.Frame(self.library, bg=BG)
-        body.pack(fill="both", expand=True, padx=20, pady=(0, 14))
-        right = panel(body, width=PW + 38)
-        right.pack(side="right", fill="y", padx=(16, 0))
-        right.pack_propagate(False)
-        left = panel(body)
-        left.pack(side="left", fill="both", expand=True)
+        self.split = LibrarySplit(self.library)
+        self.split.pack(fill="both", expand=True, padx=20, pady=(0, 14))
+        left, right = self.split.left, self.split.right
 
         # Progress has its own space so the queue actions never disappear.
         self.trim_bar = tk.Frame(left, bg=PALE)
@@ -244,27 +240,29 @@ class App:
         self.chosen = label(editor, "Frame preview", 16, INK, True)
         self.chosen.pack(fill="x", pady=(0, 7))
         self.screen = tk.Canvas(editor, width=PW, height=PH, bg="#152237", highlightthickness=0)
-        self.screen.pack()
-        self.timeline = tk.Canvas(editor, height=32, bg=WHITE, highlightthickness=0, cursor="hand2")
+        self.screen.pack(fill="x")
+        tools = tk.Frame(editor, bg=WHITE)
+        tools.pack(fill="x")
+        self.timeline = tk.Canvas(tools, height=32, bg=WHITE, highlightthickness=0, cursor="hand2")
         self.timeline.pack(fill="x", pady=(2, 0))
         self.timeline.bind("<Button-1>", self.scrub)
         self.timeline.bind("<B1-Motion>", self.scrub)
         self.timeline.bind("<Configure>", lambda e: self.draw_timeline())
         self.timeline.bind("<Left>", lambda e: self.nudge(-1))
         self.timeline.bind("<Right>", lambda e: self.nudge(1))
-        marks = tk.Frame(editor, bg=WHITE)
+        marks = tk.Frame(tools, bg=WHITE)
         marks.pack(fill="x")
         label(marks, "00:00:00", 12, MUTED).pack(side="left")
         self.end = label(marks, "--:--:--", 12, MUTED)
         self.end.pack(side="right")
-        controls = tk.Frame(editor, bg=WHITE)
+        controls = tk.Frame(tools, bg=WHITE)
         controls.pack(fill="x", pady=(8, 4))
         label(controls, "Keep until", 16, INK, True).pack(side="left")
         self.input = field(controls, self.cut, True)
         self.input.configure(justify="center", width=14)
         self.input.pack(side="right")
         self.input.bind("<FocusIn>", lambda e: self.input.selection_range(0, "end"))
-        nudge = tk.Frame(editor, bg=WHITE)
+        nudge = tk.Frame(tools, bg=WHITE)
         nudge.pack(fill="x", pady=(3, 8))
         self.steps = []
         for i, (title, seconds) in enumerate([("−1 min", -60), ("−10 s", -10), ("+10 s", 10), ("+1 min", 60)]):
@@ -278,8 +276,19 @@ class App:
         self.remove_btn.pack(side="right", padx=(8, 0))
         self.add_btn = button(acts, "Add to queue", self.add, "navy")
         self.add_btn.pack(side="left", expand=True, fill="x")
-        self.tip = label(editor, "", 13, MUTED, justify="left", wraplength=PW-4)
+        self.tip = label(tools, "", 13, MUTED, justify="left", wraplength=PW-4, height=2)
+        self.tip.configure(anchor="nw")
         self.tip.pack(fill="x")
+
+        def fit_preview(event):
+            # Leave room for the timestamp and queue buttons even on short displays.
+            available = (event.height - self.chosen.winfo_reqheight() - 7
+                         - tools.winfo_reqheight() - acts.winfo_reqheight() - 4)
+            self.screen.configure(height=max(1, min(available, event.width * 9 // 16)))
+            self.tip.configure(wraplength=max(1, event.width - 4))
+
+        editor.bind("<Configure>", fit_preview)
+        self.screen.bind("<Configure>", self.resize_preview)
 
     def set_tab(self, active):
         for index, (tab, holder) in enumerate(self.tabs):
@@ -859,12 +868,28 @@ class App:
         self.placeholder("Loading frame…" if v else "Select a recording to preview it")
         self.cut.set(label_time(v.cut) if v else "00:00:00")
 
+    def preview_size(self):
+        if self.screen.winfo_width() <= 1:
+            return PW, PH
+        return self.screen.winfo_width(), self.screen.winfo_height()
+
+    def resize_preview(self, event):
+        if self.image:
+            self.screen.coords("frame", event.width // 2, event.height // 2)
+        else:
+            self.placeholder(self.placeholder_text)
+        if self.current and self.current.tracks and self.editable():
+            self.seek()
+
     def placeholder(self, text):
+        self.placeholder_text = text
         self.image = None
         self.screen.delete("all")
-        self.screen.create_oval(PW/2-20, 65, PW/2+20, 105, outline="#68849c", width=2)
-        self.screen.create_polygon(PW/2-4, 76, PW/2-4, 94, PW/2+10, 85, fill="#93acbd")
-        self.screen.create_text(PW/2, 132, fill="#c8d9e7", font=font(), text=text)
+        width, height = self.preview_size()
+        x, y = width // 2, height // 2 - 18
+        self.screen.create_oval(x-20, y-20, x+20, y+20, outline="#68849c", width=2)
+        self.screen.create_polygon(x-4, y-9, x-4, y+9, x+10, y, fill="#93acbd")
+        self.screen.create_text(x, y+47, fill="#c8d9e7", font=font(), text=text)
 
     def draw_timeline(self):
         canvas, v = self.timeline, self.current
@@ -874,7 +899,7 @@ class App:
         except (ValueError, OverflowError):
             value = 0
         ratio = min(1, value / v.duration) if v and v.duration else 0
-        w = max(PW, canvas.winfo_width()) - 9
+        w = max(19, canvas.winfo_width()) - 9
         x = 9 + (w - 9) * ratio
         canvas.create_line(9, 16, w, 16, width=6, fill="#dce5ec", capstyle="round")
         canvas.create_line(9, 16, x, 16, width=6, fill=TEAL, capstyle="round")
@@ -944,13 +969,14 @@ class App:
         elif not v.duration:
             self.tip.config(text="Duration unavailable. Enter an elapsed time manually.")
         seq = self.sequence
-        self.delay = self.root.after(200, lambda: self.frames.put((seq, v.path, seconds)))
+        size = self.preview_size()
+        self.delay = self.root.after(180, lambda: self.frames.put((seq, v.path, seconds, size)))
 
     def frame_worker(self):
         while True:
-            seq, path, seconds = self.frames.get()
+            seq, path, seconds, size = self.frames.get()
             if seq == self.sequence:
-                self.send("image", seq, preview_frame(path, seconds, PW, PH))
+                self.send("image", seq, preview_frame(path, seconds, *size))
 
     def on_image(self, seq, data):
         if seq != self.sequence:
@@ -959,7 +985,8 @@ class App:
             try:
                 self.image = tk.PhotoImage(data=data, format="PPM")
                 self.screen.delete("all")
-                self.screen.create_image(0, 0, anchor="nw", image=self.image)
+                width, height = self.preview_size()
+                self.screen.create_image(width // 2, height // 2, image=self.image, tags="frame")
                 return
             except tk.TclError:
                 pass
