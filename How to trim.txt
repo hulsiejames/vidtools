@@ -27,6 +27,43 @@ window and confirm. The tool checks the duration and tracks of each new file
 before replacing its original. There is no undo or Recycle Bin backup. Stop
 trims cancels unfinished work. Files already saved stay as they are.
 
+Keep several parts of a recording
+
+Select a single video with a known duration and choose Clip editor at the
+top. The editor opens at your current preview position on your first visit.
+Use Videos to return to the folder. Each recording keeps its own selection
+and clip list until you close the app.
+
+1. Click anywhere on the filmstrip to seek. Drag across it in either
+   direction to mark a range. Drag the green handles to fine-tune the ends.
+   Alternatively, go to a time and press I for In, then O at the Out point.
+   The In and Out fields also accept typed times. Use at least 0.1 seconds.
+2. For a long stream, turn the mouse wheel over the filmstrip to zoom,
+   scroll horizontally to pan or choose Fit for the whole video. The box
+   next to Go jumps to a timestamp. With the timeline focused, use the
+   arrow keys for one-second steps or Shift with the arrows for 0.1 seconds.
+3. Select Add clip or press A. Repeat as often as needed. The numbered bars
+   show which sections you chose. Click a bar to jump to its start. You can
+   repeat sections or overlap them. Playback follows the order of the list.
+4. Double-click a row to change its endpoints, then choose Update. Up and
+   Down reorder the clips. Remove takes just one clip out of the list.
+   Clear range or Esc clears the pending selection or cancels an edit.
+5. Choose Direct cut, Black or TV static. The latter two insert two seconds
+   of silence with the selected picture between clips. Total includes these
+   inserts. There is no extra insert before the first or after the last clip.
+6. Select Export MP4 and choose an unused filename. Exporting always leaves
+   the source alone. Stop export cancels this job and retains your clip list.
+
+Approved exports and quick trims run one at a time. Unqueue a quick trim on
+the same recording before exporting. Later edits do not change a queued
+export. Switch to Videos to work on another recording while a job runs.
+
+The editor re-encodes the first video stream to H.264 and each audio track
+to stereo AAC. Extra video streams, subtitles, attachments and chapters
+are omitted. Cuts follow the available frames. Allow room for temporary
+clips and the final MP4 on the output drive. Check your result before
+removing any originals. For a single end cut without re-encoding, use Videos.
+
 Working while a trim runs
 
 The green progress area shows the current file, time elapsed, percentage and

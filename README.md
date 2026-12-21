@@ -2,6 +2,17 @@
 
 Keep the useful part of a recording and cut off everything after a timestamp. Browse a folder of finished recordings, preview a frame near each cutoff, and queue trims while another file is being saved. Video Trimmer uses FFmpeg stream copy, so it keeps the encoded video and audio without re-encoding.
 
+## Clip editor preview
+
+This branch adds the **Clip editor** tab. The first public beta contains the quick trimmer only. To try the editor from this branch, use the [source instructions](#run-from-source) or [build a Windows EXE](#test-and-build).
+
+1. Select one video and open **Clip editor**, or right-click its name and choose **Open in clip editor**.
+2. Drag across the filmstrip to mark a range. For long recordings, zoom with the wheel, pan with the scrollbar or enter a timestamp and click **Go**. You can also seek to two different places and use **Set in** and **Set out**.
+3. Click **Add clip**. Repeat for each section you want to keep. Double-click a row to edit it. Use **Up** and **Down** to change playback order.
+4. Pick a direct cut, two seconds of black or two seconds of TV static between clips. Both inserts are silent. **Export MP4** saves a new file and leaves your source untouched.
+
+The editor keeps clip lists in memory while you switch tabs and recordings. Exports share the background queue with quick trims. The editor re-encodes the first video stream as H.264 and each audio track as stereo AAC. It leaves out subtitles, attachments, additional video streams and chapters. Allow disk space for the intermediate clips and the finished MP4.
+
 ## Windows download
 
 Open [Releases](https://github.com/hulsiejames/vidtools/releases) and download the **Windows x64 .exe**. Run it directly. Python, Tk, FFmpeg and FFprobe are bundled. The executable is unsigned and unpacks its tools to a temporary folder when it starts. No installer or network connection is needed to trim files.
