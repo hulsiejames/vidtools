@@ -1,0 +1,63 @@
+# Video Trimmer
+
+Keep the useful part of a recording and cut off everything after a timestamp. Browse a folder of finished recordings, preview a frame near each cutoff, and queue trims while another file is being saved. Video Trimmer uses FFmpeg stream copy, so it keeps the encoded video and audio without re-encoding.
+
+## Windows download
+
+Open [Releases](https://github.com/hulsiejames/vidtools/releases) and download the **Windows x64 .exe**. Run it directly. Python, Tk, FFmpeg and FFprobe are bundled. The executable is unsigned and unpacks its tools to a temporary folder when it starts. No installer or network connection is needed to trim files.
+
+## First trim
+
+1. Choose a folder. Select **Include subfolders** to scan nested folders.
+2. Select a recording and drag the timeline or enter **Keep until**. For example, `01:23:45` keeps the first hour, 23 minutes and 45 seconds.
+3. Select **Add to queue**. Repeat for other recordings, then choose **Review trims**.
+4. Start with **Save separate copies**. Check the end of the new file in your video player.
+
+**Replacing an original is permanent.** Each trim needs free space for the kept footage, even in replacement mode. The app checks the output duration, track types and codecs before replacing the original. The cutoff can vary by a few frames. Only use finished recordings and back up important originals.
+
+## Working through a folder
+
+- Sort or search the list. Use Ctrl or Shift to apply one cutoff to several videos.
+- Review more cuts while one trim is running. Approved jobs run one at a time with elapsed time, progress and an ETA for each file. The queue lasts until the window closes.
+- Right-click a recording to open it, see Windows properties, move it, create a folder or send it to the Recycle Bin. The menu offers up to 19 immediate subfolders and remembers the last three move destinations.
+- MKV, MP4, M4V, MOV and WebM can keep their container. Other recognised formats are copy-only and require tracks compatible with MKV.
+
+The app processes recordings locally. Recent move destinations are stored in `%LOCALAPPDATA%\Video Trimmer\recent-folders.json`. See the [full guide](How%20to%20trim.txt) for queue controls and file handling.
+
+## Run from source
+
+Use Python 3.13 x64 with Tk on Windows. From the repository folder, run these commands in PowerShell.
+
+```powershell
+py -3.13 build_windows.py --tools-only
+py -3.13 ".\Video Trimmer.pyw"
+```
+
+The first command downloads and verifies the pinned FFmpeg package. If both `ffmpeg.exe` and `ffprobe.exe` are already on PATH, you can skip it when running the source version.
+
+### MKV command line
+
+Drag a recording onto **Trim MKV.cmd**, or run the CLI directly.
+
+```powershell
+py -3.13 trim_mkv.py "D:\Recordings\show.mkv" 01:23:45 --dry-run
+py -3.13 trim_mkv.py "D:\Recordings\show.mkv" 01:23:45
+```
+
+The second command creates `show.trimmed.mkv` beside the original. Use `--help` for output paths and replacement options.
+
+## Test and build
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
+.\.venv\Scripts\python.exe build_windows.py --tools-only
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe build_windows.py
+```
+
+The tests use temporary files. The build writes `dist\Video Trimmer.exe`. To publish another beta, update `RELEASE.md` and bump `BETA_VERSION` in the same push to `main`. The [Windows workflow](.github/workflows/beta.yml) tests the source and publishes a prerelease for that commit.
+
+### Media tools
+
+The Windows build includes unmodified FFmpeg and FFprobe 9.1 executables from [Gyan's Windows builds](https://github.com/GyanD/codexffmpeg/releases/tag/9.1), distributed under GPLv3. See the [matching FFmpeg source](https://github.com/FFmpeg/FFmpeg/tree/74e4393595) and [build details](https://www.gyan.dev/ffmpeg/builds/). The release includes the upstream licence and configuration.
