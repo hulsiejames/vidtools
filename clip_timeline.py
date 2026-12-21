@@ -63,13 +63,15 @@ class FrameLoader:
 
 
 class Timeline:
+    HINT = "Click to seek   ·   Drag to select a range   ·   Scroll to zoom   ·   Space to play"
+
     def __init__(self, parent, editor):
         self.editor = editor
         self.frame = panel(parent)
         row = tk.Frame(self.frame, bg=WHITE)
         row.pack(fill="x", padx=12, pady=6)
         label(row, "Timeline", 16, INK, True).pack(side="left")
-        self.hint = label(row, "Click to seek   ·   Drag to select a range   ·   Scroll to zoom", 13)
+        self.hint = label(row, self.HINT, 13)
         self.hint.pack(side="left", padx=15)
         button(row, "Fit", self.fit, padx=11, pady=3).pack(side="right", padx=(6, 0))
         button(row, "+", lambda: self.zoom(2), padx=11, pady=3).pack(side="right")
@@ -141,7 +143,10 @@ class Timeline:
     def reveal(self, ms):
         if not self.low <= ms <= self.low + self.span:
             self.move(ms-self.span/2)
-        self.draw()
+        # Keep the filmstrip, range handles and clip bars intact during playback.
+        x = self.x(ms)
+        self.canvas.coords("playhead", x, 21, x, 123)
+        self.canvas.coords("pointer", x-6, 18, x+6, 18, x, 28)
 
     def press(self, event):
         self.canvas.focus_set()
@@ -244,5 +249,5 @@ class Timeline:
                 c.create_line(x, 25, x, 97, fill="#67f5d3", width=3, tags="overlay")
                 c.create_rectangle(x-5, 51, x+5, 72, fill="#67f5d3", outline=INK, tags="overlay")
         x = self.x(self.editor.position)
-        c.create_line(x, 21, x, 123, width=3, fill=AMBER, tags="overlay")
-        c.create_polygon(x-6, 18, x+6, 18, x, 28, fill=AMBER, tags="overlay")
+        c.create_line(x, 21, x, 123, width=3, fill=AMBER, tags=("overlay", "playhead"))
+        c.create_polygon(x-6, 18, x+6, 18, x, 28, fill=AMBER, tags=("overlay", "pointer"))

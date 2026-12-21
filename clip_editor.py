@@ -8,6 +8,7 @@ from tkinter import filedialog, messagebox, ttk
 import trim_mkv as media
 from clip_export import Clip, Export, TRANSITIONS
 from clip_timeline import FrameLoader, Timeline
+from video_preview import PlaybackView
 from video_ui import BG, INK, MUTED, RED, TEAL, WHITE, ClipSplit, button, field, font, label, middle, panel
 
 
@@ -34,10 +35,12 @@ class Project:
     exported: tuple | None = None
 
 
-class ClipEditor:
-    def __init__(self, app):
+class ClipEditor(PlaybackView):
+    def __init__(self, app, mute_state=None):
+        super().__init__(app.root, mute_state)
         self.app = app
         self.page = tk.Frame(app.root, bg=BG)
+        self.image = None
         self.projects = {}
         self.video = None
         self.project = Project()
@@ -76,6 +79,9 @@ class ClipEditor:
         head = tk.Frame(self.page, bg=BG)
         head.pack(fill="x", padx=20, pady=(9, 8))
         button(head, "‹  Videos", self.app.show_library, padx=11, pady=4).pack(side="left")
+        playback = tk.Frame(head, bg=BG)
+        playback.pack(side="left", padx=(8, 0))
+        self.playback_buttons(playback)
         self.duration = label(head, "", 14, MUTED, True)
         self.duration.pack(side="right")
         self.title = label(head, "", 18, INK, True)
@@ -116,6 +122,8 @@ class ClipEditor:
         self.playhead = self.time_field(tools, self.cursor)
         self.playhead.pack(side="right")
         self.playhead.bind("<Return>", self.go)
+        self.playhead.bind("<Button-1>", lambda e: self.pause())
+        self.playhead.bind("<KeyPress>", lambda e: self.pause())
 
         compact_steps = False
 
@@ -133,7 +141,7 @@ class ClipEditor:
         preview.bind("<Configure>", fit_transport)
         self.screen = tk.Canvas(preview, bg=INK, highlightthickness=0, width=1, height=1)
         self.screen.pack(fill="both", expand=True)
-        self.screen.bind("<Configure>", lambda e: self.request_image())
+        self.screen.bind("<Configure>", self.resize_preview)
         side.columnconfigure(0, weight=1)
         side.rowconfigure(3, weight=1)
         self.heading = label(side, "Select a range", 16, INK, True)
@@ -207,6 +215,7 @@ class ClipEditor:
             self.view.column("#1", width=30 if compact else 39)
 
         side.bind("<Configure>", fit_clips)
+        self.bind_playback(self.line.canvas, self.line.hint, self.playhead, self.view, self.split.grip)
 
     def time_field(self, parent, variable):
         entry = field(parent, variable)
@@ -216,6 +225,7 @@ class ClipEditor:
 
     def open(self, v):
         self.video = v
+        self.enable_playback(v)
         self.limit = round(v.duration*1000)
         key = media.fingerprint(v.before)
         initial = min(self.limit, parse(self.app.cut.get()) or 0)
@@ -235,6 +245,7 @@ class ClipEditor:
     def hide(self):
         if self.video is None:
             return
+        self.pause(refresh=False)
         self.project.position = self.position
         self.project.transition = self.transition.get()
         self.project.start, self.project.end = self.start.get(), self.end.get()
@@ -264,10 +275,16 @@ class ClipEditor:
         return "break"
 
     def seek(self, ms):
+        self.pause(refresh=False)
+        self.at_end = False
+        self.line.hint.config(text=self.line.HINT, fg=MUTED)
+        self.set_position(ms)
+        self.request_image()
+
+    def set_position(self, ms):
         self.position = max(0, min(ms, self.limit))
         self.cursor.set(stamp(self.position))
         self.line.reveal(self.position)
-        self.request_image()
 
     def go(self, event=None, value=None):
         ms = parse((value or self.cursor).get())
@@ -278,6 +295,48 @@ class ClipEditor:
             self.line.canvas.focus_set()
             self.help()
         return "break"
+
+    def preview_size(self):
+        w, h = self.screen.winfo_width(), self.screen.winfo_height()
+        return (w, h) if min(w, h) >= 12 else (368, 207)
+
+    def resize_preview(self, event):
+        if self.player:
+            self.screen.coords("preview", event.width // 2, event.height // 2)
+            self.resize_playback()
+        else:
+            self.request_image()
+
+    def start_playback(self):
+        if not self.video or self.app.closing:
+            return
+        ms = parse(self.cursor.get())
+        if ms is None or not 0 <= ms <= self.limit:
+            self.line.hint.config(fg=RED, text="Enter a time within the recording, e.g. 00:01:05.250.")
+            return
+        if ms == self.limit or (self.at_end and ms == self.position):
+            ms = 0
+        self.at_end = False
+        self.preview.cancel()
+        self.screen.delete("caption")
+        self.set_position(ms)
+        self.play_from(self.video.path, ms / 1000)
+
+    def playback_frame(self, seconds, data):
+        # Advance the playhead only. In, Out and the clip list remain user-controlled.
+        self.set_position(round(seconds * 1000))
+        if self.image:
+            self.image.configure(data=data, format="PPM")
+        else:
+            self._show_image(0, tk.PhotoImage(master=self.screen, data=data, format="PPM"))
+
+    def playback_paused(self, stale):
+        self.line.hint.config(text=self.line.HINT, fg=MUTED)
+        if stale:
+            self.request_image()
+
+    def playback_failed(self):
+        self.app.check_missing(True)
 
     def request_image(self):
         if not self.video:
@@ -450,6 +509,7 @@ class ClipEditor:
         v = self.video
         if not v or self.app.closing:
             return
+        self.pause()
         if self.app.export_for(v):
             self.app.stop_export(v)
             return
