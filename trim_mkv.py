@@ -24,7 +24,7 @@ def input_options(path):
     return args
 
 
-def timestamp(value):
+def timestamp(value, *, allow_zero=False):
     """Accept elapsed seconds, M:SS or H:MM:SS with optional milliseconds."""
     value = value.strip()
     if not re.fullmatch(r"[0-9]+(?::[0-5]?[0-9]){0,2}(?:\.[0-9]{1,3})?", value):
@@ -34,7 +34,7 @@ def timestamp(value):
     for field in whole.split(":"):
         seconds = seconds * 60 + int(field)
     ms = seconds * 1000 + int(fraction.ljust(3, "0"))
-    if ms <= 0:
+    if ms <= 0 and not allow_zero:
         raise ValueError("The cut time must be greater than zero.")
     return ms / 1000
 

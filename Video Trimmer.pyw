@@ -15,52 +15,13 @@ sys.dont_write_bytecode = True
 import trim_mkv as media
 import video_files as files
 from video_jobs import FileProgress, Video, label_time, preview_frame, run_batch, scan
+from clip_editor import ClipEditor
+from clip_export import Export, run_export
+from video_ui import (BG, WHITE, INK, MUTED, LINE, SOFT, TEAL, DARK, MINT, RED, PALE,
+                      LibrarySplit, button, field, font, label, middle, panel)
 
 
-BG, WHITE, INK, MUTED = "#f1f5f8", "#ffffff", "#14253b", "#52657a"
-LINE, SOFT, TEAL, DARK = "#d9e2ea", "#eaf0f5", "#007968", "#005f53"
-MINT, RED, PALE = "#73ebc4", "#af353f", "#dbf5ee"
 PW, PH = 368, 207
-
-
-def font(px=14, bold=False):
-    return ("Segoe UI Semibold" if bold else "Segoe UI", -px)
-
-
-def label(parent, text="", px=14, color=INK, bold=False, **kw):
-    return tk.Label(parent, text=text, font=font(px, bold), fg=color, bg=parent["bg"],
-                    anchor="w", bd=0, padx=0, pady=0, **kw)
-
-
-def button(parent, title, action, kind="light", padx=14, pady=8):
-    normal, hover, text = {
-        "teal": (TEAL, DARK, WHITE), "light": (SOFT, "#deeaef", INK),
-        "navy": (INK, "#283b55", WHITE), "red": (RED, "#952c37", WHITE),
-    }[kind]
-    b = tk.Button(parent, text=title, command=action, font=font(14, True), relief="flat",
-                  borderwidth=0, highlightthickness=0, padx=padx, pady=pady, cursor="hand2",
-                  bg=normal, fg=text, activebackground=hover, activeforeground=text,
-                  disabledforeground="#97abba" if kind == "light" else "#bad6d3")
-    b.bind("<Enter>", lambda e: b.configure(bg=hover) if b["state"] == "normal" else None)
-    b.bind("<Leave>", lambda e: b.configure(bg=normal) if b["state"] == "normal" else None)
-    return b
-
-
-def panel(parent, bg=WHITE, **kw):
-    return tk.Frame(parent, bg=bg, highlightthickness=1, highlightbackground=LINE, **kw)
-
-
-def field(parent, variable, mono=False):
-    return tk.Entry(parent, textvariable=variable, bg=WHITE, fg=INK, insertbackground=TEAL,
-                    relief="flat", highlightbackground="#bccbd6", highlightcolor=TEAL,
-                    selectbackground=TEAL, selectforeground=WHITE, highlightthickness=1,
-                    font=("Consolas", -19) if mono else font(), width=12, bd=6)
-
-
-def middle(text, count):
-    if len(text) <= count:
-        return text
-    return text[:count // 2] + "…" + text[-(count // 2 - 1):]
 
 
 def background(target, *args):
@@ -135,6 +96,7 @@ class App:
         self.drafts = {}
         self.waiting = {}
         self.active = self.destination = None
+        self.active_export = None
         self.completed = self.failed = self.saved_bytes = 0
         self.closing = self.reviewing = self.confirming = False
         self.file_task = None
@@ -153,6 +115,7 @@ class App:
         self.cut = tk.StringVar(value="00:00:00")
         self.filter = tk.StringVar()
         self.layout()
+        self.editor = ClipEditor(self)
         self.cut.trace_add("write", self.seek)
         self.filter.trace_add("write", lambda *_: self.populate())
         self.selection()
@@ -162,8 +125,8 @@ class App:
         root.after(40, self.poll)
         root.after(3000, self.watch_folder)
         root.bind("<FocusIn>", self.focus_check, add="+")
-        root.bind("<Control-o>", lambda e: self.browse())
-        root.bind("<F5>", lambda e: self.load())
+        root.bind("<Control-o>", lambda e: self.browse() if not self.editor.video else None)
+        root.bind("<F5>", lambda e: self.load() if not self.editor.video else None)
         root.bind("<Return>", self.enter)
 
     def layout(self):
@@ -175,10 +138,24 @@ class App:
         icon.create_line(21, 30, 31, 30, 31, 24, fill=MINT, width=3)
         icon.create_polygon(11, 8, 11, 26, 26, 17, fill=MINT)
         label(top, "Video Trimmer", 23, WHITE, True).pack(side="left")
+        tabs = tk.Frame(top, bg=INK)
+        tabs.pack(side="left", padx=32, fill="y")
+        self.tabs = []
+        for title, command in [("Videos", self.show_library), ("Clip editor", self.open_editor)]:
+            holder = tk.Frame(tabs, bg=INK)
+            holder.pack(side="left", fill="y", padx=4)
+            tab = tk.Button(holder, text=title, command=command, bd=0, relief="flat", padx=18,
+                            font=font(15, True), cursor="hand2", fg=WHITE, bg=INK,
+                            activebackground=DARK, activeforeground=WHITE, disabledforeground="#879cb3")
+            tab.pack(fill="both", expand=True)
+            self.tabs.append((tab, holder))
+        self.set_tab(0)
         self.space = label(top, "Keep the beginning of each recording", 14, "#bed0df")
         self.space.pack(side="right", padx=22)
 
-        nav = tk.Frame(self.root, bg=BG)
+        self.library = tk.Frame(self.root, bg=BG)
+        self.library.pack(fill="both", expand=True)
+        nav = tk.Frame(self.library, bg=BG)
         nav.pack(fill="x", padx=20, pady=14)
         self.browse_btn = button(nav, "Choose folder…", self.browse, "teal")
         self.browse_btn.pack(side="left")
@@ -191,7 +168,7 @@ class App:
                                         fg=INK, font=font(), cursor="hand2", bd=0)
         self.recursive.pack(side="left", padx=(14, 0))
 
-        bottom = panel(self.root)
+        bottom = panel(self.library)
         bottom.pack(side="bottom", fill="x")
         self.action = button(bottom, "Review trims", self.review, "teal", 23, 10)
         self.action.pack(side="right", padx=(12, 20), pady=13)
@@ -204,13 +181,9 @@ class App:
         self.note = label(text, "", 13, MUTED)
         self.note.pack(fill="x", pady=(3, 0))
 
-        body = tk.Frame(self.root, bg=BG)
-        body.pack(fill="both", expand=True, padx=20, pady=(0, 14))
-        right = panel(body, width=PW + 38)
-        right.pack(side="right", fill="y", padx=(16, 0))
-        right.pack_propagate(False)
-        left = panel(body)
-        left.pack(side="left", fill="both", expand=True)
+        self.split = LibrarySplit(self.library)
+        self.split.pack(fill="both", expand=True, padx=20, pady=(0, 14))
+        left, right = self.split.left, self.split.right
 
         # Progress has its own space so the queue actions never disappear.
         self.trim_bar = tk.Frame(left, bg=PALE)
@@ -267,27 +240,29 @@ class App:
         self.chosen = label(editor, "Frame preview", 16, INK, True)
         self.chosen.pack(fill="x", pady=(0, 7))
         self.screen = tk.Canvas(editor, width=PW, height=PH, bg="#152237", highlightthickness=0)
-        self.screen.pack()
-        self.timeline = tk.Canvas(editor, height=32, bg=WHITE, highlightthickness=0, cursor="hand2")
+        self.screen.pack(fill="x")
+        tools = tk.Frame(editor, bg=WHITE)
+        tools.pack(fill="x")
+        self.timeline = tk.Canvas(tools, height=32, bg=WHITE, highlightthickness=0, cursor="hand2")
         self.timeline.pack(fill="x", pady=(2, 0))
         self.timeline.bind("<Button-1>", self.scrub)
         self.timeline.bind("<B1-Motion>", self.scrub)
         self.timeline.bind("<Configure>", lambda e: self.draw_timeline())
         self.timeline.bind("<Left>", lambda e: self.nudge(-1))
         self.timeline.bind("<Right>", lambda e: self.nudge(1))
-        marks = tk.Frame(editor, bg=WHITE)
+        marks = tk.Frame(tools, bg=WHITE)
         marks.pack(fill="x")
         label(marks, "00:00:00", 12, MUTED).pack(side="left")
         self.end = label(marks, "--:--:--", 12, MUTED)
         self.end.pack(side="right")
-        controls = tk.Frame(editor, bg=WHITE)
+        controls = tk.Frame(tools, bg=WHITE)
         controls.pack(fill="x", pady=(8, 4))
         label(controls, "Keep until", 16, INK, True).pack(side="left")
         self.input = field(controls, self.cut, True)
         self.input.configure(justify="center", width=14)
         self.input.pack(side="right")
         self.input.bind("<FocusIn>", lambda e: self.input.selection_range(0, "end"))
-        nudge = tk.Frame(editor, bg=WHITE)
+        nudge = tk.Frame(tools, bg=WHITE)
         nudge.pack(fill="x", pady=(3, 8))
         self.steps = []
         for i, (title, seconds) in enumerate([("−1 min", -60), ("−10 s", -10), ("+10 s", 10), ("+1 min", 60)]):
@@ -301,8 +276,57 @@ class App:
         self.remove_btn.pack(side="right", padx=(8, 0))
         self.add_btn = button(acts, "Add to queue", self.add, "navy")
         self.add_btn.pack(side="left", expand=True, fill="x")
-        self.tip = label(editor, "", 13, MUTED, justify="left", wraplength=PW-4)
+        self.tip = label(tools, "", 13, MUTED, justify="left", wraplength=PW-4, height=2)
+        self.tip.configure(anchor="nw")
         self.tip.pack(fill="x")
+
+        def fit_preview(event):
+            # Leave room for the timestamp and queue buttons even on short displays.
+            available = (event.height - self.chosen.winfo_reqheight() - 7
+                         - tools.winfo_reqheight() - acts.winfo_reqheight() - 4)
+            self.screen.configure(height=max(1, min(available, event.width * 9 // 16)))
+            self.tip.configure(wraplength=max(1, event.width - 4))
+
+        editor.bind("<Configure>", fit_preview)
+        self.screen.bind("<Configure>", self.resize_preview)
+
+    def set_tab(self, active):
+        for index, (tab, holder) in enumerate(self.tabs):
+            holder.configure(bg=MINT if index == active else INK)
+            tab.pack_configure(pady=(0, 3))
+            tab.configure(fg=MINT if index == active else "#d0deeb")
+
+    def show_library(self):
+        if self.editor.video:
+            self.editor.hide()
+            self.set_tab(0)
+            self.library.pack(fill="both", expand=True)
+            self.view.focus_set()
+            self.refresh_tab()
+            self.check_missing(True)
+
+    def refresh_tab(self):
+        v = self.current
+        allow = self.editor.video or (len(self.selected) == 1 and v.tracks and v.duration > 0
+                                       and (self.export_for(v) or (not self.locked(v) and v not in self.waiting)))
+        self.tabs[1][0].config(state="normal" if allow else "disabled")
+
+    def open_editor(self):
+        v = self.current
+        if (self.editor.video or self.closing or self.reviewing or len(self.selected) != 1
+                or not v.tracks or not v.duration
+                or ((self.locked(v) or v in self.waiting) and not self.export_for(v))):
+            return
+        try:
+            if media.fingerprint(v.path.stat()) != media.fingerprint(v.before):
+                raise ValueError("This video changed. Refresh the list to read the new file.")
+        except (OSError, ValueError) as error:
+            self.check_missing(True)
+            messagebox.showerror("Cannot open editor", str(error), parent=self.root)
+            return
+        self.library.pack_forget()
+        self.set_tab(1)
+        self.editor.open(v)
 
     @property
     def current(self):
@@ -323,7 +347,8 @@ class App:
     def locked(self, video):
         if video is None:
             return False
-        return (video.path in (self.destination, self.file_destination)
+        return (isinstance(self.waiting.get(video), Export)
+                or video.path in (self.destination, self.file_destination)
                 or any(self.same_file(video, task) for task in (self.active, self.file_video) if task))
 
     def editable(self):
@@ -377,6 +402,8 @@ class App:
         removed = {v for v in videos if not self.locked(v)}
         if not removed:
             return
+        if self.editor.video in removed:
+            self.show_library()
         next_pos = self.view.index(str(id(self.current))) if self.current and self.view.exists(str(id(self.current))) else 0
         self.videos = [v for v in self.videos if v not in removed]
         for v in removed:
@@ -458,7 +485,7 @@ class App:
         self.path.set(str(path))
         self.path_entry.xview_moveto(1)
         # Keep a single row for each outstanding job even across folder changes.
-        self.videos = [v for v in self.videos if v.cut or v is self.active]
+        self.videos = [v for v in self.videos if v.cut or v is self.active or v in self.waiting]
         self.by_id = {str(id(v)): v for v in self.videos}
         self.pending_read = 0
         self.filter.set("")
@@ -507,7 +534,8 @@ class App:
                 self.root.after(45, self.poll)
 
     def on_list(self, videos, errors):
-        pinned = {v.path: v for v in self.videos if v.cut or self.in_folder(v.path)}
+        pinned = {v.path: v for v in self.videos if v.cut or self.in_folder(v.path)
+                  or v in self.waiting or v is self.active}
         self.videos = [pinned.pop(v.path, v) for v in videos] + list(pinned.values())
         self.list_note.config(text="Right-click for file actions. Ctrl or Shift selects more.")
         self.by_id = {str(id(v)): v for v in self.videos}
@@ -669,6 +697,8 @@ class App:
                 name = str(folder) if same_name or not folder.name else folder.name
                 entry("Move again to " + middle(name, 40) + "…", "quick", folder)
         menu.add_separator()
+        if v.tracks and v.duration > 0 and v not in self.waiting:
+            entry("Open in clip editor", "editor")
         entry("Delete to Recycle Bin…", "recycle", foreground=RED, activeforeground=RED)
         return menu
 
@@ -684,6 +714,10 @@ class App:
                 return
             if command == "open":
                 os.startfile(str(video.path))
+                return
+            if command == "editor":
+                if video is self.current:
+                    self.open_editor()
                 return
             if self.file_task:
                 return
@@ -727,8 +761,7 @@ class App:
             return
         recycling = command == "recycle"
         target = None if recycling else dest / video.path.name
-        if target and (target == self.destination or any(
-                target == v.copy for v, replacing in self.waiting.items() if not replacing)):
+        if target and self.reserved(target):
             raise ValueError("That filename is reserved for a trimmed copy. Choose another folder.")
         self.file_video, self.file_destination = video, target
         self.file_task = "Recycling" if recycling else "Moving"
@@ -796,7 +829,10 @@ class App:
             self.forget([video])
             self.note.config(text=f"Sent {middle(video.path.name, 50)} to the Recycle Bin.")
         else:
+            old = media.fingerprint(video.before)
             video.path, video.before = outcome
+            if old in self.editor.projects:
+                self.editor.projects[media.fingerprint(video.before)] = self.editor.projects.pop(old)
             if self.in_folder(video.path) or video.cut:
                 self.populate()
                 if video in self.selected and self.view.exists(str(id(video))):
@@ -815,6 +851,7 @@ class App:
         if (preserve or event is not None) and selected == self.selected:
             return
         self.selected = selected
+        self.refresh_tab()
         v = self.current
         n = len(self.selected)
         editable = self.editable()
@@ -831,12 +868,28 @@ class App:
         self.placeholder("Loading frame…" if v else "Select a recording to preview it")
         self.cut.set(label_time(v.cut) if v else "00:00:00")
 
+    def preview_size(self):
+        if self.screen.winfo_width() <= 1:
+            return PW, PH
+        return self.screen.winfo_width(), self.screen.winfo_height()
+
+    def resize_preview(self, event):
+        if self.image:
+            self.screen.coords("frame", event.width // 2, event.height // 2)
+        else:
+            self.placeholder(self.placeholder_text)
+        if self.current and self.current.tracks and self.editable():
+            self.seek()
+
     def placeholder(self, text):
+        self.placeholder_text = text
         self.image = None
         self.screen.delete("all")
-        self.screen.create_oval(PW/2-20, 65, PW/2+20, 105, outline="#68849c", width=2)
-        self.screen.create_polygon(PW/2-4, 76, PW/2-4, 94, PW/2+10, 85, fill="#93acbd")
-        self.screen.create_text(PW/2, 132, fill="#c8d9e7", font=font(), text=text)
+        width, height = self.preview_size()
+        x, y = width // 2, height // 2 - 18
+        self.screen.create_oval(x-20, y-20, x+20, y+20, outline="#68849c", width=2)
+        self.screen.create_polygon(x-4, y-9, x-4, y+9, x+10, y, fill="#93acbd")
+        self.screen.create_text(x, y+47, fill="#c8d9e7", font=font(), text=text)
 
     def draw_timeline(self):
         canvas, v = self.timeline, self.current
@@ -846,7 +899,7 @@ class App:
         except (ValueError, OverflowError):
             value = 0
         ratio = min(1, value / v.duration) if v and v.duration else 0
-        w = max(PW, canvas.winfo_width()) - 9
+        w = max(19, canvas.winfo_width()) - 9
         x = 9 + (w - 9) * ratio
         canvas.create_line(9, 16, w, 16, width=6, fill="#dce5ec", capstyle="round")
         canvas.create_line(9, 16, x, 16, width=6, fill=TEAL, capstyle="round")
@@ -916,13 +969,14 @@ class App:
         elif not v.duration:
             self.tip.config(text="Duration unavailable. Enter an elapsed time manually.")
         seq = self.sequence
-        self.delay = self.root.after(200, lambda: self.frames.put((seq, v.path, seconds)))
+        size = self.preview_size()
+        self.delay = self.root.after(180, lambda: self.frames.put((seq, v.path, seconds, size)))
 
     def frame_worker(self):
         while True:
-            seq, path, seconds = self.frames.get()
+            seq, path, seconds, size = self.frames.get()
             if seq == self.sequence:
-                self.send("image", seq, preview_frame(path, seconds, PW, PH))
+                self.send("image", seq, preview_frame(path, seconds, *size))
 
     def on_image(self, seq, data):
         if seq != self.sequence:
@@ -931,7 +985,8 @@ class App:
             try:
                 self.image = tk.PhotoImage(data=data, format="PPM")
                 self.screen.delete("all")
-                self.screen.create_image(0, 0, anchor="nw", image=self.image)
+                width, height = self.preview_size()
+                self.screen.create_image(width // 2, height // 2, image=self.image, tags="frame")
                 return
             except tk.TclError:
                 pass
@@ -988,6 +1043,13 @@ class App:
         outside = []
         targets = list(self.selected if videos is None else videos)
         for v in targets:
+            if isinstance(self.waiting.get(v), Export):
+                self.waiting.pop(v)
+                v.status, v.detail = "Ready" if v.can_replace else "Copy only", "Export removed from queue."
+                self.update_row(v)
+                if not self.in_folder(v.path):
+                    outside.append(v)
+                continue
             if v.cut and not self.locked(v):
                 self.waiting.pop(v, None)
                 self.drafts.pop(v, None)
@@ -1007,7 +1069,7 @@ class App:
             return
         self.confirming = True
         try:
-            if messagebox.askokcancel("Clear queue?", "Remove pending trims? Any current trim will continue."):
+            if messagebox.askokcancel("Clear queue?", "Remove pending trims and exports? Current work will continue."):
                 self.remove(targets)
         finally:
             self.confirming = False
@@ -1147,34 +1209,81 @@ class App:
         if self.current in self.waiting:
             self.seek()
 
+    def export_for(self, video):
+        if self.active is video:
+            return self.active_export
+        plan = self.waiting.get(video)
+        return plan if isinstance(plan, Export) else None
+
+    def reserved(self, path):
+        return path in (self.destination, self.file_destination) or any(
+            path == (mode.destination if isinstance(mode, Export) else v.path if mode else v.copy)
+            for v, mode in self.waiting.items())
+
+    def queue_export(self, video, plan):
+        if (self.closing or self.locked(video) or video in self.waiting or video.cut
+                or self.by_id.get(str(id(video))) is not video):
+            raise ValueError("Finish or unqueue the current work on this recording first.")
+        plan.validate(video)
+        if self.reserved(plan.destination):
+            raise ValueError("That name is reserved for another job. Choose a different name.")
+        if not self.active and not self.waiting:
+            self.completed = self.failed = self.saved_bytes = 0
+        self.waiting[video] = plan
+        video.status, video.detail = "Export queued", ""
+        self.update_row(video)
+        self.selection()
+        self.dispatch()
+        self.footer()
+        self.editor.refresh()
+
+    def stop_export(self, video):
+        if video is self.active and self.active_export:
+            self.stop.set()
+            self.show_elapsed(force=True)
+            self.cancel_btn.config(text="Stopping…", state="disabled")
+        elif isinstance(self.waiting.get(video), Export):
+            self.remove([video])
+            self.editor.refresh()
+
     def dispatch(self):
-        """The only place allowed to start a trim. Called on the Tk thread."""
+        """The only place allowed to start a trim or clip export. Called on the Tk thread."""
         if (self.active or not self.waiting or self.closing or self.confirming or self.in_menu):
             return
         v = next(iter(self.waiting))
         replacing = self.waiting[v]
-        target = v.path if replacing else v.copy
-        if self.locked(v) or target == self.file_destination or (
-                self.file_video and target == self.file_video.path):
+        plan = replacing if isinstance(replacing, Export) else None
+        target = plan.destination if plan else v.path if replacing else v.copy
+        if (target == self.file_destination or v.path == self.file_destination or
+                (self.file_video and (target == self.file_video.path or self.same_file(v, self.file_video)))):
             # A move or recycle on this row must settle before we can use its path.
             return
         self.waiting.pop(v)
         self.active, self.destination = v, target
+        self.active_export = plan
         self.stop = threading.Event()
         self.file_progress = FileProgress(time.monotonic())
         self.running_name.config(text=middle(v.path.name, 36))
-        self.running_title.config(text="Trimming  ·  " + ("Replace" if replacing else "Copy"))
-        self.cancel_btn.config(state="normal", text="Stop trims")
+        title = "Exporting clips" if plan else "Trimming  ·  " + ("Replace" if replacing else "Copy")
+        self.running_title.config(text=title)
+        self.cancel_btn.config(state="normal", text="Stop export" if plan else "Stop trims",
+                               command=(lambda: self.stop_export(v)) if plan else self.cancel)
         self.trim_bar.pack(before=self.list_header, fill="x")
         self.on_progress(1, 0)
-        v.status = "Trimming"
+        v.status = "Exporting" if plan else "Trimming"
         self.update_row(v)
         if not self.editable():
             self.selection()
         self.footer()
         # The worker ends before another is dispatched. Edits to other rows
         # cannot change this worker's timestamp, save mode or cancellation flag.
-        background(run_batch, [snapshot(v)], replacing, self.stop, self.send)
+        if plan:
+            self.editor.refresh()
+            background(run_export, snapshot(v), plan, self.stop, self.send)
+        else:
+            if self.editor.video is v:
+                self.show_library()
+            background(run_batch, [snapshot(v)], replacing, self.stop, self.send)
 
     def on_begin(self, job, number, total):
         self.show_elapsed(force=True)
@@ -1189,6 +1298,7 @@ class App:
             self.last_tick = seconds
             status = "Stopping…" if self.stop.is_set() else self.trim_status
             self.eta.config(text=f"Elapsed {label_time(seconds)}   ·   {status}")
+            self.editor.tick()
 
     def on_progress(self, number, fraction):
         self.trim_status = self.file_progress.update(time.monotonic(), fraction)
@@ -1229,6 +1339,37 @@ class App:
             v.detail += "  ·  Refresh the folder."
         self.update_row(v)
 
+    def on_export_result(self, result, error, stopped):
+        v, dest = self.active, self.destination
+        if result is not None:
+            actual, written, tracks = result
+            v.status = "Exported"
+            v.detail = f"Saved {middle(dest.name, 32)}  ·  {label_time(actual)}  ·  {media.size(written)}"
+            try:
+                if self.in_folder(dest):
+                    self.insert_copy(dest, actual, dest.stat(), tracks)
+            except OSError:
+                v.detail += "  ·  Refresh the folder."
+        else:
+            v.status = "Stopped" if stopped else "Failed"
+            v.detail = " ".join(error.split())
+        self.update_row(v)
+        project = self.editor.projects.get(media.fingerprint(v.before))
+        if project is not None:
+            project.result = v.detail
+            if result:
+                project.exported = (self.active_export.clips, self.active_export.transition)
+                if project.exported != (tuple(project.clips), project.transition):
+                    project.result = "Export saved. Your latest edits are still unsaved."
+        self.on_finished(int(result is not None), int(bool(error) and not stopped), 0, False, stopped)
+        if self.closing:
+            return
+        self.editor.refresh()
+        if not self.active:
+            self.note.config(text=middle(v.detail, 75))
+        if error and not stopped:
+            messagebox.showerror("Export failed", error, parent=self.root)
+
     def on_failed(self, job, message):
         v = self.active
         v.status, v.detail = "Failed", message
@@ -1243,7 +1384,7 @@ class App:
 
     def on_finished(self, complete, failed, savings, replace, stopped):
         previous = self.active
-        self.active = self.destination = None
+        self.active = self.destination = self.active_export = None
         self.completed += complete
         self.failed += failed
         if replace:
@@ -1251,7 +1392,7 @@ class App:
         if self.closing:
             self.finish_exit()
             return
-        if not previous.cut and not self.in_folder(previous.path):
+        if not previous.cut and not self.in_folder(previous.path) and previous is not self.editor.video:
             self.forget([previous])
         if previous in self.selected:
             self.selection()
@@ -1276,11 +1417,17 @@ class App:
 
     def cancel(self):
         # Keep every unfinished cut, but require fresh confirmation to resume.
-        for video in self.waiting:
+        for video, mode in self.waiting.items():
+            if isinstance(mode, Export):
+                video.status = "Ready" if video.can_replace else "Copy only"
+                self.update_row(video)
+                continue
             self.drafts[video] = None
             video.status = "To review"
             self.update_row(video)
         self.waiting.clear()
+        self.refresh_tab()
+        self.editor.refresh()
         if self.active:
             self.stop.set()
             self.show_elapsed(force=True)
@@ -1295,11 +1442,13 @@ class App:
     def close(self):
         if self.closing or self.confirming:
             return
-        if self.busy or self.waiting:
+        if self.busy or self.waiting or self.editor.has_unsaved():
             self.confirming = True
             try:
-                if not messagebox.askyesno("Stop and exit?",
-                        "Stop remaining work and exit? Completed changes will stay in place.",
+                running = self.busy or self.waiting
+                prompt = ("Stop remaining work and exit? Completed files will stay. Clip lists are kept only in this session."
+                          if running else "Exit and discard unexported clip selections? Your video files will stay as they are.")
+                if not messagebox.askyesno("Stop and exit?" if running else "Discard clip selections?", prompt,
                         icon="warning", default="no", parent=self.root):
                     return
                 self.closing = True

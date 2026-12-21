@@ -114,12 +114,12 @@ def scan(folder, recursive, stop, send, known_paths=()):
             send("info", video, None, str(error))
 
 
-def preview_frame(path, seconds, width, height):
+def preview_frame(path, seconds, width, height, *, lead=.15):
     """Fetch one frame just before the cut. PPM loads directly into Tk."""
     vf = (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
           f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=0x152237,setsar=1")
     cmd = [media.tool("ffmpeg"), "-nostdin", "-loglevel", "error", "-ss",
-           f"{max(0, seconds - 0.15):.3f}", "-threads", "2", *media.input_options(path),
+           f"{max(0, seconds - lead):.3f}", "-threads", "2", *media.input_options(path),
            "-i", str(path), "-map", "0:V:0", "-frames:v", "1", "-vf", vf,
            "-c:v", "ppm", "-f", "image2pipe", "pipe:1"]
     try:
