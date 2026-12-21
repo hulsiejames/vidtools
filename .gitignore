@@ -1,0 +1,25 @@
+# Local media and settings
+*.mkv
+*.mp4
+*.mov
+*.webm
+*.avi
+*.m4v
+*.ts
+*.flv
+.trim-mkv-*/
+recent-folders.json
+.env
+Thumbs.db
+desktop.ini
+
+# Local tools, build products and caches
+/ffmpeg/
+/.venv/
+/build/
+/dist/
+__pycache__/
+*.py[cod]
+*.exe
+*.zip
+*.spec
