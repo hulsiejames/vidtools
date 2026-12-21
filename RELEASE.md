@@ -1,13 +1,20 @@
-## Video Trimmer for Windows · First public beta
+## Video Trimmer for Windows · Beta 2
 
-Download **Video-Trimmer-v0.1.0-beta.1-windows-x64.exe** and run it directly. This unsigned, portable build includes Python, Tk, FFmpeg and FFprobe. It can take a few seconds to unpack at startup.
+Download **Video-Trimmer-v0.1.0-beta.2-windows-x64.exe** and run it directly. This unsigned, portable build includes Python, Tk, FFmpeg and FFprobe. It can take a few seconds to unpack at startup.
 
-Choose a folder, preview a recording and set **Keep until** to the end of the useful footage. Add the cut to the queue and choose **Review trims**. You can keep previewing and organising files while approved cuts run one at a time.
+### What's new
 
-- Follow elapsed time and ETA per recording.
-- Right-click to see properties, move a file to a new or recent folder, or use the Recycle Bin.
-- Use the source ZIP for the Python GUI, MKV command-line tool, tests and build script.
+- **Watch before you trim.** On **Videos**, move the timeline or enter a timestamp. Click the picture or press **Space** to play and pause. **Keep until** follows playback. An existing queued cut changes only when you choose **Update queue**.
+- **Make the preview larger.** Drag the divider left or double-click it to reset the layout.
+- **Keep several sections.** Select a recording and open **Clip editor**. Zoom into the filmstrip, mark ranges, reorder clips and export a new MP4. Join clips directly or insert two seconds of silent black or TV static between them.
+- **Keep working during exports.** Clip exports and quick trims share the background queue and run one at a time.
 
-**Try separate copies first.** Replacing an original permanently discards the tail. Both modes need space for the trimmed file, and the cut can vary by a few frames. Use finished recordings and keep backups of important files.
+### Before editing
+
+The preview plays at 25 fps with the first audio track. **Mute** affects only the preview. Clip lists last until the app closes.
+
+Clip exports leave the original untouched. They encode the first video track as H.264 and each audio track as stereo AAC. Subtitles, chapters, attachments and extra video tracks are omitted. Allow room for intermediate clips and the finished MP4.
+
+**Try separate copies first for quick trims.** Quick trims copy the original streams, so the cut can vary by a few frames. Replacing an original permanently discards the tail. Use finished recordings and keep backups of important files.
 
 The SHA256SUMS file covers the executable, source ZIP and FFmpeg notices. The executable includes unmodified [FFmpeg 9.1 essentials](https://github.com/GyanD/codexffmpeg/releases/tag/9.1) under GPLv3. [Corresponding FFmpeg source archive](https://github.com/FFmpeg/FFmpeg/archive/74e4393595.tar.gz) · [Build details](https://www.gyan.dev/ffmpeg/builds/).
