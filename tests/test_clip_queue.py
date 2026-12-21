@@ -11,6 +11,7 @@ import time
 import tkinter as tk
 from tkinter import messagebox
 import traceback
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -78,8 +79,18 @@ class EditorQueueTests(unittest.TestCase):
                 app.open_editor()
                 ed = app.editor
                 self.assertIs(ed.video, b)
-                ed.set_range(0, 800)
-                ed.add()
+                def press(key, modifiers=0):
+                    return ed.key(SimpleNamespace(widget=ed.line.canvas, keysym=key, state=0x40008 | modifiers))
+
+                self.assertIsNone(press("Right", 4))  # Ctrl
+                self.assertEqual(ed.position, 0)
+                press("i")
+                press("Right")
+                press("Left", 1)  # Shift
+                press("Left", 1)
+                press("o")
+                press("a")
+                self.assertEqual((ed.clips[0].start, ed.clips[0].end), (0, 800))
                 ed.set_range(2000, 3000)
                 ed.add()
                 ed.move(-1)

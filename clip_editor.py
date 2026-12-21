@@ -209,7 +209,8 @@ class ClipEditor:
     def key(self, event):
         if not self.video or isinstance(event.widget, (tk.Entry, ttk.Combobox)):
             return
-        if not str(event.widget).startswith(str(self.page)+".") or event.state & 0x0c:
+        # Tk on Windows reports Num Lock as Mod1 (0x08). Only ignore Ctrl and Alt.
+        if not str(event.widget).startswith(str(self.page)+".") or event.state & (0x04 | 0x20000):
             return
         key = event.keysym.lower()
         if key in ("left", "right"):
