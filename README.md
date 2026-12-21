@@ -1,6 +1,12 @@
 # Video Trimmer
 
-Keep the useful part of a recording and cut off everything after a timestamp. Browse a folder of finished recordings, preview a frame near each cutoff, and queue trims while another file is being saved. Video Trimmer uses FFmpeg stream copy, so it keeps the encoded video and audio without re-encoding.
+Keep the useful part of a recording and cut off everything after a timestamp. Browse a folder of finished recordings, play a section near each cutoff, and queue trims while another file is being saved. Quick trims use FFmpeg stream copy, preserving the encoded video and audio.
+
+## Playback preview
+
+On **Videos**, set the timeline or enter a timestamp, then click the picture, click **Play** or press **Space**. Pause the same way. **Keep until** follows the picture. Dragging the timeline or stepping through the video pauses playback. Choose **Add to queue** or **Update queue** to apply the displayed time. Playing a queued video leaves its saved cutoff alone.
+
+This branch previews the first video and audio tracks at 25 frames per second using the bundled FFmpeg tools and Windows audio. **Mute** affects the preview only. Use **Open in player** for full-rate playback or to choose a different audio track. The first public beta doesn't include in-app playback.
 
 ## Clip editor preview
 

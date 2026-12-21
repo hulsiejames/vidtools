@@ -5,10 +5,12 @@ together if you move the tool.
 
 1. Click Choose folder, or paste a folder path and press Enter. Include
    subfolders if needed. Click a column to sort or type a name in Find.
-2. Select a video. Drag the timeline to preview a still frame, or double-click
-   the recording to play it in your usual player. Close the player before
-   replacing a recording if it locks the file.
-   Drag the divider to the left for a larger preview. Double-click to reset it.
+2. Select a video. Drag the divider to the left for a larger preview.
+   Double-click the divider to reset it. Drag the timeline to a starting point.
+   Press Space or click the picture to play or pause. Keep until follows the
+   video. Mute affects only the preview. To use your usual player instead,
+   double-click the file name. Close that player before replacing a recording
+   if it locks the file.
 3. Set Keep until to the elapsed time where the useful footage ends.
    For example, 01:23:45 keeps the first 1 hour, 23 minutes and 45 seconds.
    After clicking the timeline, use the left and right arrow keys for one-second

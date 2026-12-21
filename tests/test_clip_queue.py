@@ -27,6 +27,9 @@ class EditorQueueTests(unittest.TestCase):
             try:
                 self.exercise(root, Path(temp))
             finally:
+                # Cancel timers but let each widget unregister its own Tcl commands.
+                for timer in root.tk.call("after", "info"):
+                    root.tk.call("after", "cancel", timer)
                 root.destroy()
 
     def exercise(self, root, folder):
