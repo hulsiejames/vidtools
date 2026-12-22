@@ -66,6 +66,17 @@ class TestPlayback(unittest.TestCase):
                 for timer in root.tk.call("after", "info"):
                     root.tk.call("after", "cancel", timer)
                 root.destroy()
+                # On Windows, cancelling playback can return just before the
+                # decoder releases the last open handle to the temporary video.
+                deadline = time.monotonic() + 2
+                while True:
+                    try:
+                        path.unlink(missing_ok=True)
+                        break
+                    except PermissionError as error:
+                        if getattr(error, "winerror", None) != 32 or time.monotonic() >= deadline:
+                            raise
+                        time.sleep(.02)
 
     def space(self, view):
         key = SimpleNamespace(type=tk.EventType.KeyPress, state=8)  # Num Lock on
@@ -110,8 +121,8 @@ class TestPlayback(unittest.TestCase):
             wait(lambda: position() > .08)
             self.assertGreater(app.image.get(90, 50)[0], 220)
             app.set_time(.5)
-            self.assertIsNone(app.player)
-            self.space(app)
+            wait(lambda: app.player and position() > .54)
+            self.assertEqual(app.player.seconds, .5)
             last = app.player
             app.view.selection_remove(str(id(video)))
             wait(lambda: not app.current and not app.player and last.finished and not last.processes)
@@ -160,9 +171,8 @@ class TestPlayback(unittest.TestCase):
             self.assertEqual(editor.player.seconds, paused / 1000)
             wait(lambda: editor.position > paused)
             editor.seek(500)
-            self.assertIsNone(editor.player)
-            self.space(editor)
             wait(lambda: editor.position > 580)
+            self.assertEqual(editor.player.seconds, .5)
             self.assertGreater(editor.image.get(90, 50)[0], 220)
             last = editor.player
             app.show_library()
@@ -182,6 +192,89 @@ class TestPlayback(unittest.TestCase):
             replay = editor.player
             editor.pause()
             wait(lambda: replay.finished and not replay.processes)
+
+    def test_library_drag_steps_and_pause_during_seek(self):
+        with self.session() as (app, wait, chunks):
+            def position():
+                return media.timestamp(app.cut.get(), allow_zero=True)
+
+            def drag(x):
+                with patch.object(app.timeline, "winfo_width", return_value=418):
+                    app.scrub(SimpleNamespace(x=x+9))
+
+            drag(15)
+            app.finish_seek()
+            self.assertFalse(app.playing)
+            self.space(app)
+            first = app.player
+            wait(lambda: position() > .25)
+            drag(40)
+            drag(175)
+            wait(lambda: first.finished and not first.processes)
+            self.assertTrue(app.playing)
+            self.assertIsNone(app.player)
+            self.assertIsNone(app.resume_tick)
+            self.assertAlmostEqual(position(), 1.75, delta=.01)
+            app.finish_seek()
+            wait(lambda: app.player and position() > 1.8)
+            self.assertAlmostEqual(app.player.seconds, 1.75, delta=.01)
+            app.steps[0].invoke()  # Back a minute, clamped to zero.
+            app.nudge(1)
+            app.nudge(1)
+            wait(lambda: app.player and position() > 2.05)
+            self.assertEqual(app.player.seconds, 2)
+            app.nudge(-1)
+            self.space(app)
+            self.assertFalse(app.playing)
+            self.assertIsNone(app.resume_tick)
+            app.nudge(-1)
+            self.assertFalse(app.playing)
+            self.space(app)
+            app.nudge(1)
+            app.open_editor()
+            self.assertIsNone(app.resume_tick)
+            self.assertFalse(app.playing or app.editor.playing)
+
+    def test_filmstrip_range_arrow_go_and_pending_tab_switch(self):
+        with self.session() as (app, wait, chunks):
+            app.open_editor()
+            editor = app.editor
+            line = editor.line
+            line.width = 400
+            self.space(editor)
+            wait(lambda: editor.position > 80)
+            line.press(SimpleNamespace(x=40, y=50))
+            line.drag(SimpleNamespace(x=410, y=50))
+            line.drag(SimpleNamespace(x=135, y=50))
+            self.assertIsNone(editor.resume_tick)
+            self.assertIsNone(editor.player)
+            line.release(SimpleNamespace(x=135, y=50))
+            wait(lambda: editor.player and editor.position > 1400)
+            self.assertAlmostEqual(editor.player.seconds, 1.35, delta=.01)
+            self.assertEqual(editor.bounds(), (400, 1350))
+            editor.key(SimpleNamespace(widget=line.canvas, keysym="Right", state=0))
+            target = editor.position
+            wait(lambda: editor.player and editor.position > target)
+            self.assertEqual(editor.player.seconds, target/1000)
+            editor.edit_playhead(None)
+            editor.cursor.set("00:00:00.500")
+            editor.go()
+            wait(lambda: editor.player and editor.position > 550)
+            self.assertEqual(editor.player.seconds, .5)
+            self.assertEqual(editor.bounds(), (400, 1350))
+            self.space(editor)
+            line.press(SimpleNamespace(x=45, y=50))
+            line.release(SimpleNamespace(x=45, y=50))
+            self.assertFalse(editor.playing)
+            self.space(editor)
+            editor.seek(editor.limit)
+            self.assertFalse(editor.playing)
+            self.assertEqual(editor.position, editor.limit)
+            self.space(editor)
+            editor.seek(1200)
+            app.show_library()
+            self.assertIsNone(editor.resume_tick)
+            self.assertFalse(editor.playing or app.playing)
 
     def test_invalid_source_stops(self):
         with TemporaryDirectory() as folder:

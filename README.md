@@ -8,7 +8,9 @@ Open [Releases](https://github.com/hulsiejames/vidtools/releases) and download t
 
 ## In-app playback
 
-On **Videos**, set the timeline or enter a timestamp, then click the picture, click **Play** or press **Space**. Pause the same way. **Keep until** follows the picture. Dragging the timeline or stepping through the video pauses playback. Choose **Add to queue** or **Update queue** to apply the displayed time. Playing a queued video leaves its saved cutoff alone.
+On **Videos**, set the timeline or enter a timestamp, then click the picture, click **Play** or press **Space**. Pause the same way. **Keep until** follows the picture. Choose **Add to queue** or **Update queue** to apply the displayed time. Playing a queued video leaves its saved cutoff alone.
+
+In both previews, click or drag the timeline, use a step button or press the arrow keys with the timeline focused. If the video was playing, it resumes from the new time after buffering. If it was paused, you get a still frame. Press **Space** during a seek to cancel automatic playback.
 
 Both tabs preview the first video and audio tracks at 25 frames per second. **Mute** carries across tabs and affects only the preview. Use **Open in player** for full-rate playback or to choose a different audio track.
 
@@ -16,18 +18,19 @@ Both tabs preview the first video and audio tracks at 25 frames per second. **Mu
 
 Drag the divider to give the video or clip list up to two-thirds of the width. Double-click it to return to equal widths. With the divider focused, use Left and Right to resize or Home to reset. The timeline stays full width.
 
-Click the picture or press **Space** to play the source recording from the playhead. Press **I** and **O** as you watch to mark a range. Press **Space** again to pause, or click the filmstrip to pause and seek. Playback follows the source timeline through any marked ranges. Your clip order and the **Keep until** time on Videos stay unchanged.
+Click the picture or press **Space** to play the source recording from the playhead. Press **I** and **O** as you watch to mark a range. Press **Space** again to pause. Playback follows the source timeline through any marked ranges. Your clip order and the **Keep until** time on Videos stay unchanged.
 
 1. Select one video and open **Clip editor**, or right-click its name and choose **Open in clip editor**.
 2. Drag across the filmstrip to mark a range. For long recordings, zoom with the wheel, pan with the scrollbar or enter a timestamp and click **Go**. You can also seek to two different places and use **Set in** and **Set out**.
 3. Click **Add clip**. Repeat for each section you want to keep. Double-click a row to edit it. Use **Up** and **Down** to change playback order.
-4. Pick a direct cut, two seconds of black or two seconds of TV static between clips. Both inserts are silent. **Export MP4** saves a new file and leaves your source untouched.
+4. Choose an **Export mode**. For a single MP4, pick a direct cut, two seconds of black or two seconds of TV static between clips. Both inserts are silent. Click **Export MP4** to choose a new filename.
+5. For one file per range, choose **Separate MP4s** instead. Click **Export separately** and choose a parent folder. For a video named `Stream.mkv`, the app creates `Stream clips` with `Clip 001.mp4`, `Clip 002.mp4` and so on in list order. Unselected footage and transitions are skipped. If the folder name is taken, the app adds a number. The original is always kept.
 
 The editor keeps clip lists in memory while you switch tabs and recordings. Exports share the background queue with quick trims. The editor re-encodes the first video stream as H.264 and each audio track as stereo AAC. It leaves out subtitles, attachments, additional video streams and chapters. Allow disk space for the intermediate clips and the finished MP4.
 
 ### Recover a clip export
 
-Open the original folder in **Videos**, then click **Export log** on either tab. Search by filename or status, such as `Failed`. Pick an attempt to see its paths, clip times, transition and any error. **Restore clips** loads those selections into the editor after checking the original recording is unchanged. Review them and choose **Export MP4** to save a new file.
+Open the original folder in **Videos**, then click **Export log** on either tab. Search by filename or status, such as `Failed`. Pick an attempt to see its paths, clip times, export mode and any error. **Restore clips** loads those selections into the editor after checking the original recording is unchanged. Review them before exporting again.
 
 Logging starts when a clip export begins. Drafts and jobs still waiting in the queue remain in memory. The log is local text with no video or audio. Windows stores it in `%LOCALAPPDATA%\Video Trimmer\exports.log` and keeps one previous log (`exports.log.1`) when the file reaches 1 MiB. These files contain full paths, so check them before sharing.
 

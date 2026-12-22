@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from clip_export import Clip, Export, TRANSITIONS
+from clip_export import Clip, Export, SEPARATE, TRANSITIONS
 from export_history import ExportHistory
 import trim_mkv as media
 
@@ -177,5 +177,37 @@ class EditorQueueTests(unittest.TestCase):
                 self.assertEqual(ed.position, 77)
                 self.assertEqual(ed.transition.get(), plan.transition)
                 self.assertFalse(app.busy or app.waiting or plan.destination.exists())
+                self.export_separate(app, gui, folder, wait)
             finally:
                 gate.set()
+
+    def export_separate(self, app, gui, folder, wait):
+        ed = app.editor
+        app.subdirs.set(True)
+        existing = folder / "A clips"
+        existing.mkdir()
+        target = folder / "A clips (2)"
+        ed.combo.current(ed.combo["values"].index(SEPARATE))
+        self.assertIn("00:00:01.801", ed.total["text"])
+        with patch.object(gui["filedialog"], "askdirectory", return_value=""):
+            ed.export_btn.invoke()
+            self.assertFalse(app.busy)
+        with patch.object(gui["filedialog"], "askdirectory", return_value=str(folder)):
+            ed.export_btn.invoke()
+            self.assertTrue(app.reserved(target))
+            ed.transition.set(TRANSITIONS[1])
+            wait(lambda: not app.busy)
+        self.assertFalse(list(existing.iterdir()))
+        self.assertFalse(app.reserved(target))
+        outputs = sorted(target.iterdir())
+        self.assertEqual(len(outputs), 2)
+        self.assertTrue(all(path in [v.path for v in app.videos] for path in outputs))
+        self.assertTrue(ed.has_unsaved())
+        app.show_library()
+        ed.projects.clear()
+        dialog = app.show_export_log()
+        self.assertEqual(dialog.selected()["status"], "Exported")
+        self.assertEqual(dialog.selected()["destination"], str(target))
+        dialog.restore.invoke()
+        self.assertEqual(ed.transition.get(), SEPARATE)
+        self.assertIn("00:00:01.801", ed.total["text"])

@@ -1,12 +1,13 @@
 """The clip workspace for a single selected recording."""
 
 from dataclasses import dataclass, field as factory
+import os
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 import trim_mkv as media
-from clip_export import Clip, Export, TRANSITIONS
+from clip_export import Clip, Export, EXPORT_MODES, SEPARATE, TRANSITIONS
 from clip_timeline import FrameLoader, Timeline
 from video_preview import PlaybackView
 from video_ui import BG, INK, MUTED, RED, TEAL, WHITE, ClipSplit, button, field, font, label, middle, panel
@@ -93,9 +94,9 @@ class ClipEditor(PlaybackView):
         self.export_btn.pack(side="right", padx=(12, 20), pady=10)
         self.export_btn.unbind("<Enter>")
         self.export_btn.unbind("<Leave>")
-        label(bottom, "Between clips", 14, INK, True).pack(side="left", padx=(20, 9))
+        label(bottom, "Export mode", 14, INK, True).pack(side="left", padx=(20, 9))
         self.combo = ttk.Combobox(bottom, textvariable=self.transition, state="readonly",
-                                  values=TRANSITIONS, font=font(), width=16)
+                                  values=EXPORT_MODES, font=font(), width=16)
         self.combo.pack(side="left", ipady=4)
         self.total = label(bottom, "", 15, TEAL, True)
         self.total.pack(side="left", padx=16)
@@ -122,8 +123,8 @@ class ClipEditor(PlaybackView):
         self.playhead = self.time_field(tools, self.cursor)
         self.playhead.pack(side="right")
         self.playhead.bind("<Return>", self.go)
-        self.playhead.bind("<Button-1>", lambda e: self.pause())
-        self.playhead.bind("<KeyPress>", lambda e: self.pause())
+        self.playhead.bind("<Button-1>", self.edit_playhead)
+        self.playhead.bind("<KeyPress>", self.edit_playhead)
 
         compact_steps = False
 
@@ -274,12 +275,31 @@ class ClipEditor(PlaybackView):
             return
         return "break"
 
-    def seek(self, ms):
+    def edit_playhead(self, event):
+        if self.playing:
+            self.pause(refresh=False)
+            self.resume_after_seek(hold=True)
+            self.line.hint.config(text="Press Enter or Go to play from the new time.")
+
+    def seek(self, ms, *, hold=False):
+        resume = self.playing
         self.pause(refresh=False)
         self.at_end = False
         self.line.hint.config(text=self.line.HINT, fg=MUTED)
         self.set_position(ms)
-        self.request_image()
+        if resume:
+            self.resume_after_seek(hold=hold)
+        if not self.playing or hold:
+            self.request_image()
+
+    def finish_seek(self, event=None):
+        # A drag may cross the right edge and come back. Only stop at the
+        # actual end on release, so a deliberate seek never triggers replay.
+        if self.resume_pending and self.position == self.limit:
+            self.pause(refresh=False)
+            self.line.hint.config(text="End of video. Press Space to replay from the start.", fg=MUTED)
+        else:
+            super().finish_seek(event)
 
     def set_position(self, ms):
         self.position = max(0, min(ms, self.limit))
@@ -476,11 +496,13 @@ class ClipEditor(PlaybackView):
             self.project.transition = self.transition.get()
         plan = Export(tuple(self.clips), self.transition.get(), self.video.path)
         self.total.config(text=f"Total   {stamp(plan.duration)}")
-        self.combo.config(state="readonly" if len(self.clips) > 1 else "disabled")
+        self.combo.config(state="readonly" if self.clips else "disabled")
         queued = self.app.export_for(self.video)
         running = queued and self.video is self.app.active
         can_save = self.clips and self.project.editing is None and not self.video.cut
-        title = "Stop export" if running else "Unqueue export" if queued else "Export MP4…"
+        title = "Export separately…" if plan.separate else "Export MP4…"
+        if queued:
+            title = "Stop export" if running else "Unqueue export"
         enabled = queued or can_save
         self.export_btn.config(text=title, state="normal" if enabled else "disabled",
                                bg=RED if queued else TEAL if enabled else BG, disabledforeground=MUTED)
@@ -491,7 +513,8 @@ class ClipEditor(PlaybackView):
         else:
             has_audio = any(kind == "audio" for kind, _ in self.video.tracks)
             codecs = "H.264 + AAC" if has_audio else "H.264"
-            text = self.project.result or f"New MP4   ·   {codecs}   ·   Original kept"
+            mode = "One MP4 per clip   ·   No gaps" if plan.separate else f"New MP4   ·   {codecs}   ·   Original kept"
+            text = self.project.result or mode
             if queued:
                 text = "Queued   ·   Later edits apply to your next export."
             elif self.video.cut:
@@ -518,13 +541,28 @@ class ClipEditor(PlaybackView):
         if self.start.get() or self.end.get():
             self.warning("Add or clear the pending range before exporting.")
             return
-        name = filedialog.asksaveasfilename(
-            parent=self.app.root, title="Export sequence as a new MP4", initialdir=str(v.path.parent),
-            initialfile=v.path.stem+".clips.mp4", defaultextension=".mp4",
-            filetypes=[("MPEG-4 video", "*.mp4")], confirmoverwrite=False)
-        if not name or self.video is not v:
-            return
-        plan = Export(tuple(self.clips), self.transition.get(), Path(name))
+        mode = self.transition.get()
+        if mode == SEPARATE:
+            base = v.path.stem + " clips"
+            parent = filedialog.askdirectory(
+                parent=self.app.root, initialdir=str(v.path.parent),
+                title=f"Choose where to create “{base}” for numbered MP4s", mustexist=True)
+            if not parent or self.video is not v:
+                return
+            destination = Path(parent) / base
+            number = 2
+            while os.path.lexists(destination) or self.app.reserved(destination):
+                destination = Path(parent) / f"{base} ({number})"
+                number += 1
+        else:
+            name = filedialog.asksaveasfilename(
+                parent=self.app.root, title="Export sequence as a new MP4", initialdir=str(v.path.parent),
+                initialfile=v.path.stem+".clips.mp4", defaultextension=".mp4",
+                filetypes=[("MPEG-4 video", "*.mp4")], confirmoverwrite=False)
+            if not name or self.video is not v:
+                return
+            destination = Path(name)
+        plan = Export(tuple(self.clips), mode, destination)
         try:
             self.app.queue_export(v, plan)
         except (OSError, ValueError) as exc:

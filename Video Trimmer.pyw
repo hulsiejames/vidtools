@@ -256,6 +256,7 @@ class App(PlaybackView):
         self.timeline.pack(fill="x", pady=(2, 0))
         self.timeline.bind("<Button-1>", self.scrub)
         self.timeline.bind("<B1-Motion>", self.scrub)
+        self.timeline.bind("<ButtonRelease-1>", self.finish_seek)
         self.timeline.bind("<Configure>", lambda e: self.draw_timeline())
         self.timeline.bind("<Left>", lambda e: self.nudge(-1))
         self.timeline.bind("<Right>", lambda e: self.nudge(1))
@@ -928,7 +929,7 @@ class App(PlaybackView):
             self.placeholder(self.placeholder_text)
         if self.player:
             self.resize_playback()
-        elif self.current and self.current.tracks and self.editable():
+        elif not self.resume_pending and self.current and self.current.tracks and self.editable():
             self.seek()
 
     def placeholder(self, text):
@@ -960,7 +961,7 @@ class App(PlaybackView):
             return
         self.timeline.focus_set()
         ratio = max(0, min(1, (event.x - 9) / (self.timeline.winfo_width() - 18)))
-        self.set_time(ratio * self.current.duration)
+        self.set_time(ratio * self.current.duration, hold=True)
 
     def nudge(self, amount):
         if not self.editable():
@@ -971,11 +972,16 @@ class App(PlaybackView):
             now = 0
         self.set_time(now + amount)
 
-    def set_time(self, value):
+    def set_time(self, value, *, hold=False):
+        resume = self.playing
         length = self.current.duration
         if length:
             value = min(value, max(0, length - .1))
+        # The cut trace also runs for row changes and manual edits. Only a
+        # deliberate timeline seek or step should continue the previous play.
         self.cut.set(label_time(round(max(0, value), 3)))
+        if resume:
+            self.resume_after_seek(hold=hold)
 
     def seek(self, *trace):
         if self.updating_time:
@@ -1138,7 +1144,7 @@ class App(PlaybackView):
         if seconds == video.cut and video in self.drafts:
             video.estimate = value
             self.footer()
-            if self.current is video and not self.player:
+            if self.current is video and not self.playing:
                 self.seek()
             if self.reviewing:
                 self.review_update()
@@ -1371,7 +1377,10 @@ class App(PlaybackView):
         self.stop = threading.Event()
         self.file_progress = FileProgress(time.monotonic())
         self.running_name.config(text=middle(v.path.name, 36))
-        title = "Exporting clips" if plan else "Trimming  ·  " + ("Replace" if replacing else "Copy")
+        if plan:
+            title = "Exporting separate MP4s" if plan.separate else "Exporting clips"
+        else:
+            title = "Trimming  ·  " + ("Replace" if replacing else "Copy")
         self.running_title.config(text=title)
         self.cancel_btn.config(state="normal", text="Stop export" if plan else "Stop trims",
                                command=(lambda: self.stop_export(v)) if plan else self.cancel)
@@ -1450,12 +1459,18 @@ class App(PlaybackView):
     def on_export_result(self, result, error, stopped):
         v, dest = self.active, self.destination
         if result is not None:
-            actual, written, tracks = result
+            actual = sum(output.duration for output in result)
+            written = sum(output.size for output in result)
             v.status = "Exported"
-            v.detail = f"Saved {middle(dest.name, 32)}  ·  {label_time(actual)}  ·  {media.size(written)}"
+            target = middle(dest.name, 32)
+            if self.active_export.separate:
+                target = f"{len(result)} MP4{'s' if len(result) != 1 else ''} in {target}"
+            v.detail = f"Saved {target}  ·  {label_time(actual)}  ·  {media.size(written)}"
             try:
-                if self.in_folder(dest):
-                    self.insert_copy(dest, actual, dest.stat(), tracks)
+                # Each new row is inserted immediately after the source.
+                for output in reversed(result):
+                    if self.in_folder(output.path):
+                        self.insert_copy(output.path, output.duration, output.path.stat(), output.tracks)
             except OSError:
                 v.detail += "  ·  Refresh the folder."
         else:

@@ -16,6 +16,9 @@ with the ffmpeg folder.
    For example, 01:23:45 keeps the first 1 hour, 23 minutes and 45 seconds.
    After clicking the timeline, use the left and right arrow keys for one-second
    steps. You can also type an exact time, including milliseconds.
+   Timeline clicks, drags and step buttons keep a playing preview playing
+   after buffering. A paused preview stays paused. Press Space during a
+   seek to cancel automatic playback.
 4. Click Add to queue. Repeat for other recordings. To use the same time for
    several videos, select them with Ctrl or Shift before setting the time.
    To change a queued time, select the file, edit the time and click Update
@@ -44,7 +47,8 @@ to reset it to half and half. The timeline below stays full width.
 
 Press Space, click the video or use Play to watch from the current time.
 Pause the same way. Press I and O while watching to mark In and Out.
-Clicking the filmstrip or stepping with the arrow keys pauses playback.
+Click the filmstrip, use a step button or arrow key, or enter a time and
+choose Go. Playback resumes from there if the preview was playing.
 The preview follows the original recording, including gaps between clips.
 Mute carries over between tabs and has no effect on exported audio.
 
@@ -62,11 +66,18 @@ Mute carries over between tabs and has no effect on exported audio.
 4. Double-click a row to change its endpoints, then choose Update. Up and
    Down reorder the clips. Remove takes just one clip out of the list.
    Clear range or Esc clears the pending selection or cancels an edit.
-5. Choose Direct cut, Black or TV static. The latter two insert two seconds
-   of silence with the selected picture between clips. Total includes these
-   inserts. There is no extra insert before the first or after the last clip.
-6. Select Export MP4 and choose an unused filename. Exporting always leaves
-   the source alone. Stop export cancels this job and retains your clip list.
+5. For one video, set Export mode to Direct cut, Black or TV static. The
+   latter two add two silent seconds between clips. Total includes these
+   inserts. Select Export MP4 and choose an unused filename.
+6. For one MP4 per range, choose Separate MP4s instead. Click Export
+   separately and choose a parent folder. The app creates a new folder
+   named after your recording with " clips" at the end. Clip 001.mp4,
+   Clip 002.mp4 and so on follow your list order. Only selected ranges
+   are saved, with no transitions. The folder appears when every file
+   passes verification. A number is added if the folder name is in use.
+
+Exporting leaves the source alone. Stop export cancels this job and
+retains your clip list.
 
 Approved exports and quick trims run one at a time. Unqueue a quick trim on
 the same recording before exporting. Later edits do not change a queued
@@ -82,9 +93,9 @@ Recovering clip exports
 
 Open the original folder in Videos and click Export log on either tab.
 Search for the recording name or type Failed. Choose an attempt to see
-its file paths, In and Out times, transition and any error. Restore clips
+its file paths, In and Out times, export mode and any error. Restore clips
 checks that the original is unchanged and reopens those selections in the
-editor. Review the list and use Export MP4 to save a new file.
+editor. Review the list before exporting again.
 
 Each attempt is logged when encoding starts. Later edits, drafts and
 exports still waiting in the queue are held in memory only. The log

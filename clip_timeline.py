@@ -164,7 +164,7 @@ class Timeline:
             if ms is not None and abs(self.x(ms)-event.x) <= 6:
                 self.handle = value
                 break
-        self.editor.seek(self.at(event.x))
+        self.editor.seek(self.at(event.x), hold=True)
 
     def drag(self, event):
         if self.origin is None:
@@ -174,12 +174,13 @@ class Timeline:
             self.handle.set(clock(value/1000))
         elif abs(event.x-self.origin) >= 4:
             self.editor.set_range(*sorted((self.at(self.origin), value)))
-        self.editor.seek(value)
+        self.editor.seek(value, hold=True)
 
     def release(self, event):
         if self.origin is not None and abs(event.x-self.origin) >= 4:
             self.drag(event)
         self.origin = self.handle = None
+        self.editor.finish_seek()
 
     def resample(self):
         if self.path is None or self.canvas.winfo_width() < 10:

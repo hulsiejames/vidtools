@@ -13,6 +13,8 @@ class PlaybackView:
         self.root = root
         self.mute_state = mute_state if mute_state is not None else tk.BooleanVar(root)
         self.player = self.play_tick = self.resize_tick = None
+        self.resume_pending = False
+        self.resume_tick = None
         self.space_down = self.at_end = self.awaiting_frame = False
 
     def playback_buttons(self, parent):
@@ -70,10 +72,32 @@ class PlaybackView:
             return
         if event is None or event.type == tk.EventType.ButtonPress:
             self.play_focus.focus_set()
-        if self.player:
+        if self.playing:
             self.pause()
         else:
             self.start_playback()
+
+    @property
+    def playing(self):
+        return self.player is not None or self.resume_pending
+
+    def resume_after_seek(self, *, hold=False):
+        """Keep Play active while dragging, without opening a decoder per pixel."""
+        self.resume_pending = self.awaiting_frame = True
+        self.play_btn.config(text="Ⅱ  Pause")
+        self.play_hint.config(fg=TEAL, text="Seeking…")
+        if not hold:
+            self.finish_seek()
+
+    def finish_seek(self, event=None):
+        if self.resume_pending and not self.resume_tick:
+            # Coalesce repeated arrow keys and quick button presses.
+            self.resume_tick = self.root.after(90, self.resume_playback)
+
+    def resume_playback(self):
+        self.resume_tick = None
+        self.pause(refresh=False)
+        self.start_playback()
 
     def play_from(self, path, seconds):
         self.awaiting_frame = True
@@ -115,14 +139,16 @@ class PlaybackView:
         self.play_tick = self.root.after(12, self.show_playback)
 
     def pause(self, *, refresh=True):
-        if not self.player:
+        if not self.playing:
             return
-        self.player.cancel()
+        if self.player:
+            self.player.cancel()
         self.player = None
-        for tick in (self.play_tick, self.resize_tick):
+        self.resume_pending = False
+        for tick in (self.play_tick, self.resize_tick, self.resume_tick):
             if tick:
                 self.root.after_cancel(tick)
-        self.play_tick = self.resize_tick = None
+        self.play_tick = self.resize_tick = self.resume_tick = None
         self.play_btn.config(text="▶  Play")
         if refresh:
             # A quick pause can beat the first decoded frame or a pending resize.

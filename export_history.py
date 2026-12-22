@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from uuid import uuid4
 
-from clip_export import Clip, TRANSITIONS
+from clip_export import Clip, EXPORT_MODES
 import trim_mkv as media
 from video_ui import BG, INK, MUTED, WHITE, button, field, font, label
 
@@ -95,7 +95,7 @@ def recover(entry, video):
             or fingerprint != list(media.fingerprint(video.path.stat()))):
         raise ValueError("The recording has changed. Your current clips were left alone.")
     try:
-        if entry["transition"] not in TRANSITIONS or not entry["in_out"]:
+        if entry["transition"] not in EXPORT_MODES or not entry["in_out"]:
             raise ValueError()
         clips = []
         for start, end in entry["in_out"]:
@@ -103,7 +103,7 @@ def recover(entry, video):
             clip.validate(round(video.duration*1000))
             clips.append(clip)
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
-        raise ValueError("The saved clip list or transition is invalid.") from None
+        raise ValueError("The saved clip list or export mode is invalid.") from None
     return clips
 
 
@@ -180,7 +180,7 @@ class ExportLog(tk.Toplevel):
             lines = [row["source"]]
             if row.get("destination"):
                 lines.append(f"Output   {row['destination']}")
-            lines.append(f"Between clips   {row['transition']}")
+            lines.append(f"Export mode   {row['transition']}")
             if row.get("detail"):
                 lines.append(f"{row['detail']}")
             lines.extend(f"{i}.   {a}  –  {b}" for i, (a, b) in enumerate(row["in_out"], 1))

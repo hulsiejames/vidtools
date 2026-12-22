@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import threading
 import unittest
 
-from clip_export import Clip, Export, TRANSITIONS, render
+from clip_export import Clip, Export, SEPARATE, TRANSITIONS, render
 from video_jobs import Video
 import trim_mkv as media
 
@@ -51,7 +51,9 @@ class ClipTests(unittest.TestCase):
             path = self.root / f"out {i}.mp4"
             plan = Export(self.clips, transition, path)
             progress = []
-            length, size, tracks = render(self.video, plan, progress.append, self.stop)
+            output, = render(self.video, plan, progress.append, self.stop)
+            length, size, tracks = output.duration, output.size, output.tracks
+            self.assertEqual(output.path, path)
             self.assertEqual(progress, sorted(progress))
             self.assertGreater(progress[-1], .88)
             self.assertEqual(plan.duration, 3400 if i else 1400)
@@ -88,8 +90,8 @@ class ClipTests(unittest.TestCase):
                 video = Video(source, source.stat(), *media.inspect_video(source))
                 dest = self.root / f"joined{i}.mp4"
                 plan = Export((Clip(0, cut), Clip(1509, 2150), Clip(801, 1234)), transition, dest)
-                length, _, _ = render(video, plan, lambda _: None, self.stop)
-                self.assertAlmostEqual(length, plan.duration/1000, delta=.08)
+                output, = render(video, plan, lambda _: None, self.stop)
+                self.assertAlmostEqual(output.duration, plan.duration/1000, delta=.08)
                 for stream in ("V:0", "a:0"):
                     packets = media.probe(dest, "-select_streams", stream, "-show_entries", "packet=dts_time")
                     times = [float(p["dts_time"]) for p in packets["packets"]]
@@ -108,9 +110,54 @@ class ClipTests(unittest.TestCase):
         ffmpeg("-i", self.source, "-an", "-c:v", "copy", silent)
         v = Video(silent, silent.stat(), *media.inspect_video(silent))
         plan = Export((Clip(0, 1000),), TRANSITIONS[1], self.dest)
-        length, _, tracks = render(v, plan, lambda _: None, self.stop)
-        self.assertAlmostEqual(length, 1, delta=.05)
-        self.assertEqual(dict(tracks), {("video", "h264"): 1})
+        output, = render(v, plan, lambda _: None, self.stop)
+        self.assertAlmostEqual(output.duration, 1, delta=.05)
+        self.assertEqual(dict(output.tracks), {("video", "h264"): 1})
+
+    def test_separate_files_keep_only_selected_ranges_in_list_order(self):
+        before = self.source.read_bytes()
+        folder = self.root / "Separate clips"
+        plan = Export((*self.clips, self.clips[0]), SEPARATE, folder)
+        self.assertEqual(plan.duration, 2200)
+        progress = []
+        results = render(self.video, plan, progress.append, self.stop)
+        self.assertEqual(progress, sorted(progress))
+        self.assertAlmostEqual(progress[-1], 1)
+        expected = [folder / f"Clip {i:03}.mp4" for i in range(1, 4)]
+        self.assertEqual(sorted(folder.iterdir()), expected)
+        self.assertEqual([r.path for r in results], expected)
+        for output, clip, channel in zip(results, plan.clips, (2, 0, 2)):
+            self.assertAlmostEqual(output.duration, clip.length/1000, delta=.05)
+            self.assertEqual(output.size, output.path.stat().st_size)
+            self.assertEqual(dict(output.tracks), {("audio", "aac"): 2, ("video", "h264"): 1})
+            for t in (.05, output.duration - .13):
+                self.assertGreater(frame(output.path, t)[channel], 220)
+                for track in range(2):
+                    self.assertGreater(max(sound(output.path, t, track)), 20)
+        with self.assertRaises(FileExistsError):
+            render(self.video, plan, lambda _: None, self.stop)
+        self.assertEqual(self.source.read_bytes(), before)
+
+    def test_separate_cancel_and_late_collision_leave_no_partial_files(self):
+        folder = self.root / "Separate clips"
+        plan = Export(self.clips, SEPARATE, folder)
+        def cancel(fraction):
+            if fraction >= self.clips[0].length / plan.duration:
+                self.stop.set()
+
+        with self.assertRaises(media.Cancelled):
+            render(self.video, plan, cancel, self.stop)
+        self.assertFalse(folder.exists())
+        self.stop.clear()
+        def collide(_):
+            if not folder.exists():
+                folder.mkdir()
+                (folder / "Clip 001.mp4").write_bytes(b"already here")
+
+        with self.assertRaises(FileExistsError):
+            render(self.video, plan, collide, self.stop)
+        self.assertEqual((folder / "Clip 001.mp4").read_bytes(), b"already here")
+        self.assertFalse(list(self.root.glob(".trim-mkv-*")))
 
     def test_invalid_range_and_cancel(self):
         for start, end in ((-1, 1000), (100, 100), (250, 200), (0, 4050), (20, 99)):
